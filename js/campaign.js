@@ -31,9 +31,47 @@ window.SiloGame.PHASE_CONFIGS = {
       { min: 180, max: 200, target: 170 }
     ]
   },
-  12: { level: 3, title: "Conveyor Synchronization", difficulty: "Hard", timer: 180, engine: "conveyors", safeSeconds: 15 },
-  13: { level: 4, title: "Moving Auger Hoppers", difficulty: "Hard", timer: 180, engine: "hoppers", matches: 4, hopperCount: 2, collisionLimit: 3 },
-  14: { level: 4, title: "Blockage Management", difficulty: "Hard", timer: 180, engine: "blockage", blockageCount: 3, safeSeconds: 8 },
+  12: {
+    level: 3,
+    title: "Conveyor Synchronization",
+    difficulty: "Hard",
+    timer: 150,
+    engine: "conveyorSync",
+    zoneCount: 3,
+    zoneRanges: [
+      { min: 100, max: 120, target: 110 },
+      { min: 140, max: 160, target: 150 },
+      { min: 180, max: 200, target: 190 }
+    ],
+    conveyorTargets: [45, 60, 75],
+    conveyorTaskCount: 3,
+    safeSeconds: 3,
+    safeTemperatureBonus: 100,
+    taskBonus: 300
+  },
+  13: {
+    level: 4,
+    title: "Moving Auger Hoppers",
+    difficulty: "Hard",
+    timer: 150,
+    engine: "hoppers",
+    matches: 4,
+    hopperCount: 2,
+    hopperTaskCount: 4,
+    taskBonus: 300,
+    blockageLimit: 100
+  },
+  14: {
+    level: 4,
+    title: "Blockage Management",
+    difficulty: "Hard",
+    timer: 180,
+    engine: "blockage",
+    recoveryEventCount: 5,
+    responseWindow: 18,
+    blockageLimit: 100,
+    taskBonus: 400
+  },
   15: { level: 4, title: "Dual Output Challenge", difficulty: "Hard", timer: 180, engine: "dualOutput", matches: 4, safeSeconds: 10, zoneCount: 2, hopperCount: 1 },
   16: { level: 4, title: "Combined Industrial Control", difficulty: "Expert", timer: 210, engine: "combined", matches: 5, safeSeconds: 12, zoneCount: 2, hopperCount: 2, blockageCount: 2 },
   17: { level: 5, title: "Master Pyrometer", difficulty: "Expert", timer: 210, engine: "master", sequenceCount: 3, sequenceLength: 4 },
@@ -111,7 +149,30 @@ window.SiloGame.CampaignPhase = class CampaignPhase {
     this.siloActive = [false, false];
     this.leftChuteSupply = this.siloSupply[0];
     this.rightChuteSupply = this.siloSupply[1];
-    this.conveyorSpeed = [50, 50];
+    this.conveyorSpeed = config.engine === "conveyorSync" ? [25, 25] : [50, 50];
+    this.conveyorActive = false;
+    this.syncTaskIndex = 0;
+    this.syncTargetSpeed = config.conveyorTargets ? config.conveyorTargets[0] : 50;
+    this.conveyorProgress = 0;
+    this.safeTemperatureBonusAwarded = false;
+    this.hopperTaskIndex = 0;
+    this.hopperRoutePlan = config.engine === "hoppers"
+      ? [
+          { hopper: 0, destination: "left" },
+          { hopper: 1, destination: "right" },
+          { hopper: 0, destination: "right" },
+          { hopper: 1, destination: "left" }
+        ]
+      : [];
+    this.blockageMeter = 0;
+    this.flowStable = true;
+    this.completionBonusAwarded = false;
+    this.recoveryEvents = config.engine === "blockage" ? this.buildRecoveryEvents() : [];
+    this.recoveryEventIndex = 0;
+    this.recoverySelectedChannels = [];
+    this.recoveryResponseTimer = 0;
+    this.recoveryWarningActive = false;
+    this.recoveryFeedback = "";
     this.blockageStatus = Array.from({ length: config.blockageCount || 0 }, () => true);
     this.hopperPositions = Array.from({ length: config.hopperCount || 0 }, (_, index) => ({
       x: 340 + index * 190,
@@ -157,8 +218,9 @@ window.SiloGame.CampaignPhase = class CampaignPhase {
         ? ["Match five target filament colors.", "Bring zones A, B and C into their safe temperature bands.", "Hold all three zones safe together for 10 seconds.", "Keep core stability above 50%."]
         : ["Keep the core above 60% stability.", "Hold safe kiln temperature for 12 seconds."],
       conveyors: ["Synchronize conveyor speeds.", "Balance both chutes.", "Hold stable flow for 15 seconds."],
-      hoppers: ["Complete four pyrometer matches.", "Avoid both moving augers (3 collisions maximum)."],
-      blockage: ["Reset all three simulated blockage alarms.", "Restore stable supply and kiln temperature."],
+      conveyorSync: ["Synchronize conveyor speed for all three production zones.", "Keep all kiln zones in their safe ranges.", "Keep the fragile core above 50%."],
+      hoppers: ["Route four moving-hopper tasks to the indicated bays.", "Match four target filament colors.", "Keep simulated grain flow in the green zone."],
+      blockage: ["Identify and resolve five virtual blockage warnings.", "Restore both simulated channels to green flow.", "Keep the virtual blockage meter below 100%."],
       dualOutput: ["Complete four filament matches.", "Balance both output chutes for 10 seconds.", "Keep both systems stable."],
       combined: ["Complete five color matches.", "Regulate both kiln zones and protect the core.", "Clear blockages and balance both chutes."],
       master: ["Complete three master four-color patterns.", "Protect every fragile core.", "Maintain safe temperature stability."],
@@ -184,7 +246,7 @@ window.SiloGame.CampaignPhase = class CampaignPhase {
   confirmColor() {
     const engine = this.config.engine;
     if (engine === "sequence" || engine === "master") return this.confirmSequenceColor();
-    if (engine === "coreGuard" && this.matches >= this.config.matches) return "locked";
+    if ((engine === "coreGuard" || engine === "hoppers") && this.matches >= this.config.matches) return "locked";
     const correct = this.selectedColor === this.targetColor;
     if (correct) {
       this.correctInputs += 1;
@@ -199,6 +261,10 @@ window.SiloGame.CampaignPhase = class CampaignPhase {
         }
       }
       this.feedback = `${this.selectedColor.toUpperCase()} aligned.`;
+      if (engine === "hoppers") {
+        this.blockageMeter = Math.max(0, this.blockageMeter - 10);
+        this.updateFlowStatus();
+      }
       if (engine === "coreGuard" && this.matches === this.config.matches) {
         this.score += this.config.matchBonus;
         this.feedback = "Five filament matches complete! +200 bonus points.";
@@ -213,14 +279,20 @@ window.SiloGame.CampaignPhase = class CampaignPhase {
       return "correct";
     }
 
-    this.score -= 20;
+    this.score -= engine === "hoppers" ? 25 : 20;
     if (engine === "rapid" || engine === "emergency") this.matches = 0;
+    if (engine === "hoppers") {
+      this.blockageMeter = Math.min(this.config.blockageLimit, this.blockageMeter + 20);
+      this.updateFlowStatus();
+    }
     if (engine === "rapid") {
       this.comboScore = 0;
       this.targetColor = this.randomColor();
       this.targetTimer = 0;
     }
-    if (engine !== "coreGuard") this.coreStability = Math.max(0, this.coreStability - 2);
+    if (!["coreGuard", "hoppers", "blockage", "conveyorSync"].includes(engine)) {
+      this.coreStability = Math.max(0, this.coreStability - 2);
+    }
     this.coreStabilities = this.coreStabilities.map((stability) => Math.max(0, stability - 2));
     this.feedback = `Wrong filament. Target is ${this.targetColor.toUpperCase()}.`;
     this.warningFlash = 0.6;
@@ -298,7 +370,189 @@ window.SiloGame.CampaignPhase = class CampaignPhase {
   }
 
   setConveyor(index, amount) {
+    if (!Number.isInteger(index) || index < 0 || index >= this.conveyorSpeed.length) return;
     this.conveyorSpeed[index] = Math.max(0, Math.min(100, this.conveyorSpeed[index] + amount));
+    if (this.config.engine === "conveyorSync" && index === 0) this.conveyorSpeed[1] = this.conveyorSpeed[0];
+  }
+
+  toggleConveyor() {
+    if (this.config.engine !== "conveyorSync") return;
+    this.conveyorActive = !this.conveyorActive;
+    this.feedback = this.conveyorActive ? "Conveyor running. Match the target indicator before synchronizing." : "Conveyor stopped. The core is secured.";
+  }
+
+  synchronizeConveyor() {
+    if (this.config.engine !== "conveyorSync" || this.syncTaskIndex >= this.config.conveyorTaskCount) return;
+    const zonesSafe = this.kilnActive && this.kilnZones.every((zone) => this.isSafe(zone));
+    if (!this.conveyorActive || !zonesSafe) {
+      this.feedback = "Start the conveyor and bring all three kiln zones into their safe bands first.";
+      return;
+    }
+    if (Math.abs(this.conveyorSpeed[0] - this.syncTargetSpeed) > 5) {
+      this.score -= 30;
+      this.feedback = `Synchronization missed. Match the ${this.syncTargetSpeed}% target (±5%).`;
+      this.warningFlash = 0.6;
+      return;
+    }
+
+    this.syncTaskIndex += 1;
+    this.conveyorProgress = this.syncTaskIndex / this.config.conveyorTaskCount * 100;
+    this.score += 150;
+    if (this.syncTaskIndex >= this.config.conveyorTaskCount) {
+      this.score += this.config.taskBonus;
+      this.completionBonusAwarded = true;
+      this.feedback = `All ${this.config.conveyorTaskCount} conveyor zones synchronized! +${this.config.taskBonus} bonus points.`;
+    } else {
+      this.syncTargetSpeed = this.config.conveyorTargets[this.syncTaskIndex];
+      this.feedback = `Zone ${String.fromCharCode(64 + this.syncTaskIndex)} synchronized. Set the conveyor to ${this.syncTargetSpeed}%.`;
+    }
+  }
+
+  setHopperDestination(hopper, destination) {
+    if (this.config.engine !== "hoppers" || this.hopperTaskIndex >= this.hopperRoutePlan.length) return;
+    const task = this.hopperRoutePlan[this.hopperTaskIndex];
+    if (task.hopper === hopper && task.destination === destination) {
+      this.hopperTaskIndex += 1;
+      this.score += 100;
+      this.blockageMeter = Math.max(0, this.blockageMeter - 10);
+      this.updateFlowStatus();
+      this.feedback = `Hopper ${String.fromCharCode(65 + hopper)} reached the ${destination.toUpperCase()} bay.`;
+      this.awardPhaseTaskBonus();
+      return;
+    }
+
+    this.score -= 25;
+    this.blockageMeter = Math.min(this.config.blockageLimit, this.blockageMeter + 20);
+    this.updateFlowStatus();
+    this.feedback = `Incorrect route. Follow the task indicator for Hopper ${String.fromCharCode(65 + task.hopper)}.`;
+    this.warningFlash = 0.6;
+  }
+
+  awardPhaseTaskBonus() {
+    if (this.completionBonusAwarded) return;
+    const allHopperTasks = this.config.engine === "hoppers" &&
+      this.hopperTaskIndex >= this.config.hopperTaskCount &&
+      this.matches >= this.config.matches;
+    if (allHopperTasks) {
+      this.score += this.config.taskBonus;
+      this.completionBonusAwarded = true;
+      this.feedback = `Hopper and filament objectives complete! +${this.config.taskBonus} bonus points.`;
+    }
+  }
+
+  updateFlowStatus() {
+    this.flowStable = this.blockageMeter < 40;
+  }
+
+  buildRecoveryEvents() {
+    const recoveries = [
+      { type: "FLOW JAM", action: "reset" },
+      { type: "FLOW IMBALANCE", action: "balance" },
+      { type: "PATH ALERT", action: "clear" }
+    ];
+    const randomRecovery = () => recoveries[Math.floor(Math.random() * recoveries.length)];
+    const firstChannel = Math.random() < 0.5 ? 0 : 1;
+    const secondChannel = 1 - firstChannel;
+    const first = randomRecovery();
+    const second = randomRecovery();
+    const third = randomRecovery();
+    const fourth = randomRecovery();
+    const final = randomRecovery();
+    const single = (channel, recovery, responseWindow = this.config.responseWindow) => ({
+      channels: [channel],
+      cautionChannel: null,
+      type: recovery.type,
+      action: recovery.action,
+      responseWindow
+    });
+    return [
+      single(firstChannel, first),
+      single(secondChannel, second),
+      single(Math.floor(Math.random() * 2), third, 12),
+      {
+        ...single(Math.floor(Math.random() * 2), fourth),
+        cautionChannel: null
+      },
+      {
+        channels: [0, 1],
+        cautionChannel: null,
+        type: final.type,
+        action: final.action,
+        responseWindow: 15
+      }
+    ].map((event, index) => {
+      if (index === 3) event.cautionChannel = 1 - event.channels[0];
+      return event;
+    });
+  }
+
+  startRecoveryEvent() {
+    const event = this.recoveryEvents[this.recoveryEventIndex];
+    if (!event) {
+      this.recoveryWarningActive = false;
+      this.recoveryResponseTimer = 0;
+      return;
+    }
+    this.recoveryWarningActive = true;
+    this.recoveryResponseTimer = event.responseWindow;
+    this.recoverySelectedChannels = [];
+    this.recoveryFeedback = `Identify the warning channel, then choose the matching virtual recovery.`;
+  }
+
+  selectRecoveryChannel(index) {
+    const event = this.recoveryEvents[this.recoveryEventIndex];
+    if (this.config.engine !== "blockage" || !event || !this.recoveryWarningActive) return;
+    if (!event.channels.includes(index)) {
+      this.score -= 40;
+      this.blockageMeter = Math.min(this.config.blockageLimit, this.blockageMeter + 20);
+      this.updateFlowStatus();
+      this.recoverySelectedChannels = [];
+      this.recoveryFeedback = `Wrong channel. Check the warning indicators and try again.`;
+      this.warningFlash = 0.7;
+      return;
+    }
+    if (!this.recoverySelectedChannels.includes(index)) {
+      this.recoverySelectedChannels.push(index);
+      this.score += 100;
+    }
+    this.recoveryFeedback = this.recoverySelectedChannels.length === event.channels.length
+      ? `Channel${event.channels.length > 1 ? "s" : ""} identified. Apply the recovery for ${event.type}.`
+      : `Channel ${String.fromCharCode(65 + index)} identified. Check the other channel indicator.`;
+  }
+
+  applyRecovery(action) {
+    const event = this.recoveryEvents[this.recoveryEventIndex];
+    if (this.config.engine !== "blockage" || !event || !this.recoveryWarningActive) return;
+    if (this.recoverySelectedChannels.length !== event.channels.length) {
+      this.recoveryFeedback = "Identify every warning channel before applying a recovery.";
+      return;
+    }
+    if (action !== event.action) {
+      this.score -= 40;
+      this.blockageMeter = Math.min(this.config.blockageLimit, this.blockageMeter + 20);
+      this.updateFlowStatus();
+      this.recoveryFeedback = `That recovery did not clear the ${event.type.toLowerCase()}. Try another virtual action.`;
+      this.warningFlash = 0.7;
+      return;
+    }
+
+    this.score += 150;
+    this.blockageMeter = Math.max(0, this.blockageMeter - 20);
+    this.recoveryEventIndex += 1;
+    this.recoverySelectedChannels = [];
+    this.updateFlowStatus();
+    if (this.recoveryEventIndex >= this.config.recoveryEventCount) {
+      this.recoveryWarningActive = false;
+      this.recoveryResponseTimer = 0;
+      this.score += this.config.taskBonus;
+      this.completionBonusAwarded = true;
+      this.recoveryFeedback = `All five virtual events resolved. Both channels are stable! +${this.config.taskBonus} bonus points.`;
+      this.feedback = this.recoveryFeedback;
+    } else {
+      this.recoveryFeedback = "Virtual flow restored. Watch for the next channel warning.";
+      this.feedback = this.recoveryFeedback;
+      this.startRecoveryEvent();
+    }
   }
 
   clearBlockage(index) {
@@ -340,7 +594,7 @@ window.SiloGame.CampaignPhase = class CampaignPhase {
     this.hopperPositions.forEach((hopper) => {
       hopper.x += hopper.direction * hopper.speed * dt;
       if (hopper.x < 260 || hopper.x > 790) hopper.direction *= -1;
-      if (this.collisionCooldown <= 0 && this.rectsOverlap(player, hopper)) {
+      if (this.config.engine !== "hoppers" && this.collisionCooldown <= 0 && this.rectsOverlap(player, hopper)) {
         this.collisionCount += 1;
         this.coreStability = Math.max(0, this.coreStability - 15);
         this.coreStabilities = this.coreStabilities.map((stability) => Math.max(0, stability - 15));
@@ -406,6 +660,37 @@ window.SiloGame.CampaignPhase = class CampaignPhase {
       }
     }
 
+    if (this.config.engine === "conveyorSync" && this.conveyorActive) {
+      const speedTooHigh = this.conveyorSpeed[0] > this.syncTargetSpeed + 10;
+      if (speedTooHigh) {
+        this.coreStability = Math.max(0, this.coreStability - 1.5 * dt);
+        this.warningFlash = Math.max(this.warningFlash, 0.2);
+      }
+      if (this.conveyorSpeed[0] < this.syncTargetSpeed - 10) {
+        this.conveyorStatus = "TOO SLOW — progress is falling behind the target.";
+      } else if (speedTooHigh) {
+        this.conveyorStatus = "TOO FAST — reduce speed to protect the fragile core.";
+      } else {
+        this.conveyorStatus = "Speed is near target. Synchronize at the marked indicator.";
+      }
+    } else if (this.config.engine === "conveyorSync") {
+      this.conveyorStatus = "Conveyor stopped. Start it when all kiln zones are safe.";
+    }
+
+    if (this.config.engine === "blockage" && this.recoveryWarningActive) {
+      this.recoveryResponseTimer = Math.max(0, this.recoveryResponseTimer - dt);
+      if (this.recoveryResponseTimer === 0) {
+        this.score -= 40;
+        this.blockageMeter = Math.min(this.config.blockageLimit, this.blockageMeter + 20);
+        this.recoverySelectedChannels = [];
+        this.updateFlowStatus();
+        this.warningFlash = 0.7;
+        const event = this.recoveryEvents[this.recoveryEventIndex];
+        this.recoveryResponseTimer = event ? event.responseWindow : 0;
+        this.recoveryFeedback = "Response window elapsed. The same warning is active; identify it and retry.";
+      }
+    }
+
     const activeZone = this.kilnZones[this.activeZone];
     this.temperature = activeZone ? activeZone.temperature : 80;
     this.targetTemperature = activeZone ? activeZone.target : 100;
@@ -430,10 +715,20 @@ window.SiloGame.CampaignPhase = class CampaignPhase {
     if (this.kilnActive && allZonesSafe) this.temperatureHold += dt;
     else this.temperatureHold = 0;
 
+    if (this.config.engine === "conveyorSync" && !this.safeTemperatureBonusAwarded &&
+      this.temperatureHold >= this.config.safeSeconds) {
+      this.safeTemperatureBonusAwarded = true;
+      this.score += this.config.safeTemperatureBonus;
+      this.feedback = `All three kiln zones held safe. +${this.config.safeTemperatureBonus} points.`;
+    }
+
+    if (this.config.engine === "hoppers" || this.config.engine === "blockage") this.updateFlowStatus();
+
     this.updateObjectiveState();
     const completed = this.isPhaseComplete();
     const failed = this.timeRemaining <= 0 || this.coreStability <= 0 ||
       (this.config.engine === "rapid" && this.attempts <= 0) ||
+      (["hoppers", "blockage"].includes(this.config.engine) && this.blockageMeter >= this.config.blockageLimit) ||
       this.collisionCount > (this.config.collisionLimit || Infinity);
     return { completed, failed };
   }
@@ -494,6 +789,18 @@ window.SiloGame.CampaignPhase = class CampaignPhase {
     } else if (engine === "blockage") {
       this.objectives[0].completed = noBlockages;
       this.objectives[1].completed = noBlockages && safeTime;
+    } else if (engine === "conveyorSync") {
+      this.objectives[0].completed = this.syncTaskIndex >= this.config.conveyorTaskCount;
+      this.objectives[1].completed = this.kilnActive && this.kilnZones.every((zone) => this.isSafe(zone));
+      this.objectives[2].completed = this.coreStability > 50;
+    } else if (engine === "hoppers") {
+      this.objectives[0].completed = this.hopperTaskIndex >= this.config.hopperTaskCount;
+      this.objectives[1].completed = enoughMatches;
+      this.objectives[2].completed = this.flowStable;
+    } else if (engine === "blockage") {
+      this.objectives[0].completed = this.recoveryEventIndex >= this.config.recoveryEventCount;
+      this.objectives[1].completed = !this.recoveryWarningActive && this.recoveryEventIndex >= this.config.recoveryEventCount;
+      this.objectives[2].completed = this.blockageMeter < this.config.blockageLimit;
     } else if (engine === "conveyors") {
       this.objectives[0].completed = Math.abs(this.conveyorSpeed[0] - this.conveyorSpeed[1]) <= 10;
       this.objectives[1].completed = balanced;
@@ -552,9 +859,16 @@ window.SiloGame.CampaignPhase = class CampaignPhase {
       }
       return this.temperatureHold >= this.config.safeSeconds && this.coreStability >= this.config.coreFloor;
     }
+    if (engine === "conveyorSync") {
+      return this.syncTaskIndex >= this.config.conveyorTaskCount &&
+        this.kilnActive && this.kilnZones.every((zone) => this.isSafe(zone)) &&
+        this.coreStability > 50;
+    }
     if (engine === "conveyors") return this.conveyorHold >= this.config.safeSeconds && this.kilnActive && this.temperatureHold >= this.config.safeSeconds;
-    if (engine === "hoppers") return this.matches >= this.config.matches && this.collisionCount <= this.config.collisionLimit;
-    if (engine === "blockage") return this.blockageStatus.every((blocked) => !blocked) && this.temperatureHold >= this.config.safeSeconds;
+    if (engine === "hoppers") return this.matches >= this.config.matches &&
+      this.hopperTaskIndex >= this.config.hopperTaskCount && this.flowStable;
+    if (engine === "blockage") return this.recoveryEventIndex >= this.config.recoveryEventCount &&
+      !this.recoveryWarningActive && this.blockageMeter < this.config.blockageLimit;
     if (engine === "dualOutput") return this.matches >= this.config.matches && this.distributionHold >= this.config.safeSeconds && this.temperatureHold >= this.config.safeSeconds;
     if (engine === "combined") return this.matches >= this.config.matches && this.temperatureHold >= this.config.safeSeconds && this.blockageStatus.every((blocked) => !blocked) && this.distributionHold >= this.config.safeSeconds && this.siloActive.every(Boolean) && this.conveyorHold >= this.config.safeSeconds;
     if (engine === "emergency") return this.matches >= this.config.matches && this.distributionHold >= this.config.safeSeconds && this.collisionCount <= 5 && this.temperatureHold >= this.config.safeSeconds;
