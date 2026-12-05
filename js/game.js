@@ -6,6 +6,17 @@ window.SiloGame.Game = class Game {
     this.ctx = canvas.getContext("2d");
     this.ctx.imageSmoothingEnabled = false;
     this.level = new window.SiloGame.Phase1Level();
+    this.currentPhase = 1;
+    this.currentLevel = 1;
+    this.phaseScore = 0;
+    this.totalScore = 0;
+    this.totalMatches = 0;
+    this.phaseRecords = {};
+    this.unlockedPhase = 1;
+    this.completedPhases = [];
+    this.campaign = null;
+    this.loadProgress();
+    this.levelUnlocked = this.unlockedPhase;
     this.player = { ...this.level.playerStart, width: 32, height: 52, moving: false };
     this.keys = { left: false, right: false, up: false, down: false };
     this.tutorialMessages = [
@@ -22,10 +33,25 @@ window.SiloGame.Game = class Game {
     this.controlOpen = false;
     this.completed = false;
     this.failed = false;
+    this.phaseCompleted = false;
+    this.gameOver = false;
+    this.gamePaused = false;
     this.phase2Unlocked = false;
     this.lastTimestamp = 0;
     this.ui = new window.SiloGame.GameUI({
       onRestart: () => this.restart(),
+      onSelectPhase: (phase) => this.selectPhase(phase),
+      onShowLevels: () => {
+        this.ui.showComplete(false);
+        this.ui.finalModal.classList.add("hidden");
+        this.ui.showLevels(true, this.unlockedPhase, this.currentPhase);
+      },
+      onAdjustChute: (value) => this.adjustChute(value),
+      onAdjustConveyor: (value) => this.adjustConveyor(value),
+      onToggleSilo: (index) => this.toggleSilo(index),
+      onClearBlockage: (index) => this.clearBlockage(index),
+      onSelectZone: (index) => this.selectZone(index),
+      onPlayAgain: () => this.playAgain(),
       onStartFromMenu: () => this.startFromMenu(),
       onTogglePause: () => this.togglePause(),
       onTutorialNext: () => this.advanceTutorial(),
@@ -33,12 +59,95 @@ window.SiloGame.Game = class Game {
       onToggleKiln: () => this.toggleKiln(),
       onAdjustTemperature: (amount) => this.adjustTemperature(amount),
       onChooseColor: (color, confirm) => this.chooseColor(color, confirm),
-      onUnlockNextPhase: () => { this.phase2Unlocked = true; },
+      onUnlockNextPhase: () => this.unlockNextPhase(),
       onMainMenu: () => this.mainMenu()
     });
     this.ui.updateTutorial(this.tutorialIndex, this.tutorialMessages[this.tutorialIndex]);
     this.ui.updateHUD(this.level, this.player, false);
     this.bindInput();
+  }
+
+  loadProgress() {
+    try {
+      const saved = JSON.parse(localStorage.getItem("silo-pyrometer-campaign") || "{}");
+      this.unlockedPhase = Math.max(1, Math.min(20, Number(saved.unlockedPhase) || 1));
+      this.levelUnlocked = this.unlockedPhase;
+      this.phaseRecords = saved.phaseRecords && typeof saved.phaseRecords === "object" ? saved.phaseRecords : {};
+      this.totalScore = Object.values(this.phaseRecords).reduce((sum, record) => sum + (Number(record.score) || 0), 0);
+      this.totalMatches = Object.values(this.phaseRecords).reduce((sum, record) => sum + (Number(record.matches) || 0), 0);
+      this.completedPhases = Array.isArray(saved.completedPhases) ? saved.completedPhases.filter((phase) => Number.isInteger(phase) && phase >= 1 && phase <= 20) : [];
+    } catch (error) {
+      console.warn("Campaign progress could not be loaded; starting with a fresh campaign.", error);
+    }
+  }
+
+  saveProgress() {
+    try {
+      localStorage.setItem("silo-pyrometer-campaign", JSON.stringify({
+        unlockedPhase: this.unlockedPhase,
+        phaseRecords: this.phaseRecords,
+        completedPhases: this.completedPhases
+      }));
+    } catch (error) {
+      console.warn("Campaign progress could not be saved.", error);
+    }
+  }
+
+  selectPhase(phaseNumber) {
+    if (!Number.isInteger(phaseNumber) || phaseNumber < 1 || phaseNumber > this.unlockedPhase) return;
+    this.currentPhase = phaseNumber;
+    this.currentLevel = window.SiloGame.PHASE_CONFIGS[phaseNumber].level;
+    this.campaign = phaseNumber === 1 ? null : new window.SiloGame.CampaignPhase(phaseNumber);
+    this.level = this.campaign || new window.SiloGame.Phase1Level();
+    this.player = { ...this.level.playerStart, width: 32, height: 52, moving: false };
+    this.tutorialMessages = phaseNumber === 1
+      ? [
+          "Welcome to the Silo-Chute Pyrometer Training Room!",
+          "Your mission is to match the target filament color.",
+          "Select the correct color using the control panel.",
+          "Now activate the kiln and maintain a safe temperature.",
+          "Protect the fragile core and complete your first mission!"
+        ]
+      : [`LEVEL ${this.currentLevel} // PHASE ${phaseNumber}: ${window.SiloGame.PHASE_CONFIGS[phaseNumber].title}. ${window.SiloGame.PHASE_CONFIGS[phaseNumber].difficulty} training. Use the control panel to complete every listed objective.`];
+    this.tutorialIndex = 0;
+    this.tutorialComplete = false;
+    this.started = false;
+    this.paused = false;
+    this.controlOpen = false;
+    this.completed = false;
+    this.failed = false;
+    this.phaseCompleted = false;
+    this.gameOver = false;
+    this.gamePaused = false;
+    this.phaseScore = 0;
+    this.clearKeys();
+    this.ui.hideAll();
+    this.ui.refreshObjectives();
+    this.ui.updateTutorial(0, this.tutorialMessages[0], this.tutorialMessages.length);
+    this.ui.showTutorial(true);
+    this.refreshUI();
+  }
+
+  unlockNextPhase() {
+    if (!this.completed) return;
+    if (this.currentPhase === 20) {
+      this.ui.showComplete(false);
+      this.ui.showFinal(this.totalScore, this.totalMatches, this.campaign.coreStability);
+      return;
+    }
+    this.ui.showComplete(false);
+    this.ui.showLevels(true, this.unlockedPhase, this.currentPhase + 1);
+  }
+
+  playAgain() {
+    this.totalScore = 0;
+    this.totalMatches = 0;
+    this.phaseRecords = {};
+    this.completedPhases = [];
+    this.unlockedPhase = 1;
+    this.levelUnlocked = 1;
+    this.saveProgress();
+    this.selectPhase(1);
   }
 
   start() {
@@ -78,7 +187,7 @@ window.SiloGame.Game = class Game {
           this.closeControl();
           return;
         }
-        if (key === "1" || key === "2" || key === "3") {
+        if (key === "1" || key === "2" || key === "3" || key === "4" || key === "5") {
           this.level.selectColor(this.level.colors[Number(key) - 1]);
           this.refreshUI();
           return;
@@ -130,7 +239,7 @@ window.SiloGame.Game = class Game {
       this.started = true;
       this.ui.showTutorial(false);
     } else {
-      this.ui.updateTutorial(this.tutorialIndex, this.tutorialMessages[this.tutorialIndex]);
+      this.ui.updateTutorial(this.tutorialIndex, this.tutorialMessages[this.tutorialIndex], this.tutorialMessages.length);
     }
   }
 
@@ -184,6 +293,7 @@ window.SiloGame.Game = class Game {
     if (!this.tutorialComplete || this.completed || this.failed) return;
     if (this.controlOpen) this.closeControl();
     this.paused = !this.paused;
+    this.gamePaused = this.paused;
     this.clearKeys();
     this.ui.showPause(this.paused);
     this.refreshUI();
@@ -199,33 +309,27 @@ window.SiloGame.Game = class Game {
     this.controlOpen = false;
     this.completed = false;
     this.failed = false;
+    this.phaseCompleted = false;
+    this.gameOver = false;
+    this.gamePaused = false;
     this.clearKeys();
     this.ui.hideAll();
     this.ui.refreshObjectives();
-    this.ui.updateTutorial(this.tutorialIndex, this.tutorialMessages[this.tutorialIndex]);
+    this.ui.updateTutorial(this.tutorialIndex, this.tutorialMessages[this.tutorialIndex], this.tutorialMessages.length);
     this.ui.showTutorial(true);
     this.refreshUI();
   }
 
   mainMenu() {
-    this.level.reset();
-    this.player = { ...this.level.playerStart, width: 32, height: 52, moving: false };
-    this.tutorialIndex = 0;
-    this.tutorialComplete = false;
-    this.started = false;
-    this.paused = false;
-    this.controlOpen = false;
-    this.completed = false;
-    this.failed = false;
-    this.clearKeys();
-    this.ui.hideAll();
-    this.ui.refreshObjectives();
-    this.refreshUI();
+    this.selectPhase(1);
+    this.ui.showTutorial(false);
     this.ui.showMenu(true);
   }
 
   startFromMenu() {
     this.ui.showMenu(false);
+    this.selectPhase(1);
+    this.ui.showTutorial(true);
     this.ui.updateTutorial(this.tutorialIndex, this.tutorialMessages[this.tutorialIndex]);
     this.ui.showTutorial(true);
   }
@@ -248,7 +352,7 @@ window.SiloGame.Game = class Game {
     };
     next.x = Math.max(24, Math.min(904, next.x));
     next.y = Math.max(250, Math.min(402, next.y));
-    const solidRects = [this.level.panelRect, this.level.kilnRect];
+    const solidRects = [this.level.panelRect, this.level.kilnRect, ...(this.campaign ? this.campaign.hopperPositions : [])];
     if (solidRects.some((rect) => this.rectsOverlap(next, rect))) {
       if (horizontal) next.x = this.player.x;
       if (vertical) next.y = this.player.y;
@@ -265,20 +369,37 @@ window.SiloGame.Game = class Game {
   update(dt) {
     if (!this.started || this.paused || this.completed || this.failed) return;
     if (!this.controlOpen) this.movePlayer(dt);
-    const result = this.level.update(dt, this.player, true);
+    const result = this.campaign
+      ? this.campaign.update(dt, this.player)
+      : this.level.update(dt, this.player, true);
     if (result.failed) {
       this.failed = true;
+      this.gameOver = true;
       this.controlOpen = false;
       this.ui.showControl(false);
       document.getElementById("failure-reason").textContent = this.level.timeRemaining <= 0
         ? "The training timer reached zero."
-        : "Core stability reached zero after an unsafe temperature.";
+        : this.campaign && this.campaign.collisionCount > (this.campaign.config.collisionLimit || Infinity)
+          ? "Too many auger collisions. Return to the safe operating zone."
+          : "Core stability reached zero after an unsafe temperature.";
       this.ui.showFailed(true);
     } else if (result.completed) {
       this.completed = true;
+      this.phaseCompleted = true;
       this.controlOpen = false;
       this.ui.showControl(false);
-      this.ui.showResults(this.level);
+      this.phaseScore = this.level.score;
+      this.phaseRecords[this.currentPhase] = {
+        score: this.phaseScore,
+        matches: this.campaign ? this.campaign.correctInputs : this.level.matches
+      };
+      this.totalScore = Object.values(this.phaseRecords).reduce((sum, record) => sum + (Number(record.score) || 0), 0);
+      this.totalMatches = Object.values(this.phaseRecords).reduce((sum, record) => sum + (Number(record.matches) || 0), 0);
+      if (!this.completedPhases.includes(this.currentPhase)) this.completedPhases.push(this.currentPhase);
+      this.unlockedPhase = Math.max(this.unlockedPhase, Math.min(20, this.currentPhase + 1));
+      this.levelUnlocked = this.unlockedPhase;
+      this.saveProgress();
+      this.ui.showResults(this.level, this.campaign, this.totalScore, this.totalMatches);
       this.ui.showComplete(true);
       this.playTone(523, 0.12, "triangle");
       setTimeout(() => this.playTone(784, 0.2, "triangle"), 120);
@@ -287,7 +408,42 @@ window.SiloGame.Game = class Game {
   }
 
   refreshUI() {
-    this.ui.updateHUD(this.level, this.player, this.started);
+    this.phaseTimer = this.level.timeRemaining;
+    this.ui.updateHUD(this.level, this.player, this.started, this.currentPhase, this.campaign);
+  }
+
+  adjustChute(value) {
+    if (!this.campaign) return;
+    const [side, amount] = value.split(":");
+    this.campaign.adjustChute(side, Number(amount));
+    this.refreshUI();
+  }
+
+  adjustConveyor(value) {
+    if (!this.campaign) return;
+    const [index, amount] = value.split(":");
+    this.campaign.setConveyor(Number(index), Number(amount));
+    this.refreshUI();
+  }
+
+  toggleSilo(index) {
+    if (!this.campaign) return;
+    this.campaign.toggleSilo(index);
+    this.refreshUI();
+  }
+
+  clearBlockage(index) {
+    if (!this.campaign) return;
+    this.campaign.clearBlockage(index);
+    this.refreshUI();
+  }
+
+  selectZone(index) {
+    if (!this.campaign || index < 0 || index >= this.campaign.kilnZones.length) return;
+    this.campaign.activeZone = index;
+    this.campaign.targetTemperature = this.campaign.kilnZones[index].target;
+    this.campaign.temperature = this.campaign.kilnZones[index].temperature;
+    this.refreshUI();
   }
 
   render() {

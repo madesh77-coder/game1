@@ -13,8 +13,8 @@
       <div class="hud-brand">
         <span class="hud-title">SILO-CHUTE PYROMETER</span>
         <div class="hud-badges">
-          <span class="badge badge-level">LEVEL 1</span>
-          <span class="badge badge-phase">PHASE 1</span>
+          <span class="badge badge-level" id="hud-level">LEVEL 1</span>
+          <span class="badge badge-phase" id="hud-phase">PHASE 1</span>
         </div>
       </div>
       <div class="hud-metrics">
@@ -26,6 +26,9 @@
           <strong class="metric-value" id="hud-core">100%</strong>
         </div>
         <div class="metric-box"><span class="metric-label">MATCHES</span><strong class="metric-value" id="hud-matches">0/3</strong></div>
+        <div class="metric-box campaign-metric"><span class="metric-label">KILN</span><strong class="metric-value" id="hud-kiln">80 °C</strong></div>
+        <div class="metric-box campaign-metric"><span class="metric-label">CHUTES L / R</span><strong class="metric-value" id="hud-chutes">50 / 50</strong></div>
+        <div class="metric-box campaign-metric"><span class="metric-label">SILOS</span><strong class="metric-value" id="hud-silos">A: OFF / B: OFF</strong></div>
       </div>
       <div class="hud-actions">
         <button type="button" id="btn-restart" class="hud-btn">RESTART [R]</button>
@@ -47,6 +50,14 @@
             <h2 id="menu-title">SILO-CHUTE PYROMETER</h2>
             <p class="panel-subtitle">Level 1 // Phase 1 — Beginner Operator Training</p>
             <button type="button" id="btn-menu-start" class="action-btn">START PHASE 1</button>
+            <button type="button" id="btn-menu-levels" class="secondary-btn">VIEW LEVELS</button>
+          </div>
+        </section>
+
+        <section id="levels-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="levels-title">
+          <div class="modal-panel levels-panel">
+            <div class="panel-header"><div><h2 id="levels-title">CAMPAIGN SELECT</h2><p class="panel-subtitle">Clear phases to unlock the next training sector.</p></div><button type="button" id="btn-close-levels" class="close-btn">CLOSE</button></div>
+            <div id="phase-grid" class="phase-grid"></div>
           </div>
         </section>
 
@@ -74,13 +85,14 @@
               <strong id="target-color">BLUE</strong>
             </div>
             <p id="control-feedback" class="control-feedback" role="status" aria-live="polite">Select the filament that matches the target.</p>
-            <p class="control-hint">Click a filament to submit, or choose with [1]–[3] / [←] [→] and press SPACE.</p>
-            <div class="filament-grid">
+            <p class="control-hint">Click a filament to submit, or choose with [1]–[5] / [←] [→] and press SPACE.</p>
+            <div class="filament-grid" id="filament-grid">
               <button type="button" class="filament-card filament-blue" data-color="blue"><span class="filament-bulb-wrap"><span class="filament-coil"></span></span><strong>BLUE</strong><span class="filament-state">FILAMENT A</span></button>
               <button type="button" class="filament-card filament-green" data-color="green"><span class="filament-bulb-wrap"><span class="filament-coil"></span></span><strong>GREEN</strong><span class="filament-state">FILAMENT B</span></button>
               <button type="button" class="filament-card filament-yellow" data-color="yellow"><span class="filament-bulb-wrap"><span class="filament-coil"></span></span><strong>YELLOW</strong><span class="filament-state">FILAMENT C</span></button>
             </div>
             <div class="match-progress"><span>MATCHING PROGRESS</span><strong id="panel-matches">0 / 3</strong><div class="progress-track"><div id="match-progress-fill"></div></div></div>
+            <div id="campaign-controls" class="campaign-controls hidden"></div>
             <div id="kiln-controls" class="kiln-controls hidden">
               <div class="kiln-control-heading"><div><h3>KILN TEMPERATURE</h3><span>SAFE RANGE: 90–110 °C</span></div><button type="button" id="btn-kiln-toggle" class="action-btn">ACTIVATE KILN</button></div>
               <p class="control-hint">Use [↑] / [↓] to adjust the target while the controls are open.</p>
@@ -116,8 +128,24 @@
               <div><span>CORE STABILITY</span><strong id="result-core">100%</strong></div>
               <div class="result-wide"><span>TIME REMAINING</span><strong id="result-time">120s</strong></div>
             </div>
-            <div class="modal-btn-group"><button type="button" id="btn-next-phase" class="action-btn">NEXT PHASE</button><button type="button" id="btn-complete-replay" class="secondary-btn">REPLAY PHASE</button></div>
-            <p id="phase2-note" class="panel-subtitle hidden">Phase 2 unlocked. More training sectors are coming soon.</p>
+            <div class="modal-btn-group"><button type="button" id="btn-next-phase" class="action-btn">NEXT PHASE</button><button type="button" id="btn-view-levels" class="secondary-btn">VIEW LEVELS</button><button type="button" id="btn-complete-replay" class="secondary-btn">REPLAY PHASE</button></div>
+            <p id="phase2-note" class="panel-subtitle hidden">Next phase unlocked.</p>
+          </div>
+        </section>
+
+        <section id="final-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="final-title">
+          <div class="modal-panel complete-panel final-panel">
+            <div class="complete-badge">FACTORY CONTROL MASTER</div>
+            <h2 id="final-title">CONGRATULATIONS!</h2>
+            <p class="final-subtitle">SILO-CHUTE PYROMETER MASTER</p>
+            <div class="result-grid">
+              <div><span>TOTAL SCORE</span><strong id="final-score">0</strong></div>
+              <div><span>CAMPAIGN</span><strong>20 / 20 PHASES</strong></div>
+              <div><span>LEVELS</span><strong>5 / 5 COMPLETE</strong></div>
+              <div><span>SUCCESSFUL MATCHES</span><strong id="final-matches">0</strong></div>
+              <div class="result-wide"><span>FINAL CORE STABILITY / RATING</span><strong id="final-rating">100% — MASTER OPERATOR</strong></div>
+            </div>
+            <div class="modal-btn-group"><button type="button" id="btn-play-again" class="action-btn">PLAY AGAIN</button><button type="button" id="btn-final-levels" class="secondary-btn">VIEW LEVELS</button><button type="button" id="btn-final-menu" class="secondary-btn">MAIN MENU</button></div>
           </div>
         </section>
 
@@ -152,6 +180,7 @@
   </div>
   <script defer src="js/player.js"></script>
   <script defer src="js/phase1.js"></script>
+  <script defer src="js/campaign.js"></script>
   <script defer src="js/ui.js"></script>
   <script defer src="js/game.js"></script>
   <script defer src="js/main.js"></script>

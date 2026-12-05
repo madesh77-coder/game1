@@ -1145,3 +1145,231 @@ button:disabled {
     align-items: flex-start;
   }
 }
+
+.campaign-metric {
+  display: flex;
+}
+
+.campaign-metric .metric-value {
+  color: #b6d2d7;
+  font-size: 0.72rem;
+}
+
+.levels-panel {
+  max-width: 760px;
+  max-height: 92%;
+  overflow-y: auto;
+}
+
+.phase-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.phase-tile {
+  min-height: 78px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 5px;
+  padding: 9px;
+  background: #10171e;
+  color: var(--text-main);
+  border: 1px solid #3b4b5c;
+  border-radius: 6px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.phase-tile:hover:not(:disabled),
+.phase-tile.current {
+  border-color: var(--amber);
+  background: rgba(245, 158, 11, 0.12);
+}
+
+.phase-tile span,
+.phase-tile small {
+  color: #a9b5c2;
+  font: 0.62rem var(--font-mono);
+}
+
+.phase-tile strong {
+  font-size: 0.8rem;
+  line-height: 1.15;
+}
+
+.phase-tile.locked {
+  opacity: 0.42;
+  cursor: not-allowed;
+}
+
+.campaign-controls {
+  max-height: 42vh;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+
+.campaign-instruction,
+.campaign-target {
+  color: #f1c96b;
+  font: 700 0.76rem var(--font-mono);
+  margin: 4px 0 8px;
+}
+
+.campaign-target {
+  color: #c6e7ea;
+}
+
+.campaign-color-grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 6px;
+  margin: 8px 0 12px;
+}
+
+.campaign-color,
+.campaign-section button {
+  min-height: 32px;
+  padding: 5px 8px;
+  border: 1px solid #53616b;
+  border-radius: 5px;
+  background: #1b2830;
+  color: #e8eff0;
+  font: 700 0.7rem var(--font-mono);
+  cursor: pointer;
+}
+
+.campaign-color:hover,
+.campaign-section button:hover:not(:disabled) {
+  filter: brightness(1.25);
+  border-color: #e3c36b;
+}
+
+.campaign-color.selected {
+  box-shadow: inset 0 0 0 2px #f8fafc, 0 0 8px rgba(248, 250, 252, 0.32);
+  color: #fff;
+}
+
+.campaign-color.color-blue { border-bottom: 3px solid #38bdf8; }
+.campaign-color.color-green { border-bottom: 3px solid #4ade80; }
+.campaign-color.color-yellow { border-bottom: 3px solid #facc15; }
+.campaign-color.color-orange { border-bottom: 3px solid #fb923c; }
+.campaign-color.color-red { border-bottom: 3px solid #f87171; }
+
+.campaign-section {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 10px 0;
+  padding: 9px;
+  border: 1px solid #35424c;
+  border-radius: 6px;
+  background: rgba(8, 13, 18, 0.55);
+}
+
+.campaign-section > strong {
+  color: #f4c55f;
+  font: 700 0.72rem var(--font-mono);
+}
+
+.campaign-section > p {
+  color: #aab8c7;
+  font: 0.68rem var(--font-mono);
+}
+
+.campaign-row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.campaign-row span {
+  flex: 1;
+  color: #c9d4db;
+  font: 0.68rem var(--font-mono);
+}
+
+.campaign-row button {
+  min-width: 48px;
+}
+
+.campaign-section button.active {
+  border-color: #4ade80;
+  color: #86efac;
+}
+
+.campaign-status {
+  min-height: 18px;
+  margin: 8px 0 2px;
+  color: #bbcad3;
+  font: 700 0.72rem var(--font-mono);
+}
+
+.final-subtitle {
+  margin-top: 6px;
+  color: #f7d276;
+  font: 700 0.94rem var(--font-mono);
+  letter-spacing: 0.04em;
+}
+
+.final-panel {
+  position: relative;
+  overflow: hidden;
+  background:
+    radial-gradient(ellipse at 50% 0%, rgba(52, 211, 153, 0.2), transparent 58%),
+    linear-gradient(180deg, #1b2c2d 0%, #121720 100%);
+}
+
+.final-panel h2,
+.final-panel .final-subtitle,
+.final-panel .result-grid,
+.final-panel .modal-btn-group,
+.final-panel .complete-badge {
+  position: relative;
+  z-index: 1;
+}
+
+.final-panel::before,
+.final-panel::after {
+  content: "";
+  position: absolute;
+  width: 7px;
+  height: 7px;
+  top: -12px;
+  background: #facc15;
+  box-shadow: 60px 70px #4ade80, 120px 25px #38bdf8, 205px 105px #f97316, 280px 38px #facc15, 350px 120px #4ade80, 420px 52px #38bdf8;
+  animation: victorySparks 4s linear infinite;
+}
+
+.final-panel::after {
+  top: -54px;
+  left: 30px;
+  opacity: 0.65;
+  animation-delay: -2s;
+}
+
+@keyframes victorySparks {
+  from { transform: translateY(0) rotate(0deg); }
+  to { transform: translateY(520px) rotate(180deg); }
+}
+
+@media (max-width: 720px) {
+  .campaign-metric {
+    display: flex;
+    padding: 4px 6px;
+  }
+
+  .campaign-metric .metric-label {
+    font-size: 0.6rem;
+  }
+
+  .campaign-metric .metric-value {
+    font-size: 0.64rem;
+  }
+
+  .phase-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
