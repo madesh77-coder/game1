@@ -14,6 +14,8 @@ window.SiloGame.Game = class Game {
     this.phaseRecords = {};
     this.unlockedPhase = 1;
     this.completedPhases = [];
+    this.finalCompleted = false;
+    this.finalCompletionTime = 0;
     this.campaign = null;
     this.loadProgress();
     this.levelUnlocked = this.unlockedPhase;
@@ -49,6 +51,9 @@ window.SiloGame.Game = class Game {
       onAdjustChute: (value) => this.adjustChute(value),
       onSetChuteSupply: (value) => this.setChuteSupply(value),
       onConfirmSupplyBalance: () => this.confirmSupplyBalance(),
+      onAdjustPressure: (amount) => this.adjustPressure(amount),
+      onSelectEmergencyChannel: (index) => this.selectEmergencyChannel(index),
+      onConfirmEmergencyResponse: () => this.confirmEmergencyResponse(),
       onAdjustConveyor: (value) => this.adjustConveyor(value),
       onToggleConveyor: () => this.toggleConveyor(),
       onSyncConveyor: () => this.synchronizeConveyor(),
@@ -83,7 +88,10 @@ window.SiloGame.Game = class Game {
       this.phaseRecords = saved.phaseRecords && typeof saved.phaseRecords === "object" ? saved.phaseRecords : {};
       this.totalScore = Object.values(this.phaseRecords).reduce((sum, record) => sum + (Number(record.score) || 0), 0);
       this.totalMatches = Object.values(this.phaseRecords).reduce((sum, record) => sum + (Number(record.matches) || 0), 0);
+      this.totalStars = Object.values(this.phaseRecords).reduce((sum, record) => sum + (Number(record.stars) || 0), 0);
       this.completedPhases = Array.isArray(saved.completedPhases) ? saved.completedPhases.filter((phase) => Number.isInteger(phase) && phase >= 1 && phase <= 20) : [];
+      this.finalCompleted = saved.finalCompleted === true;
+      this.finalCompletionTime = Number(saved.finalCompletionTime) || 0;
     } catch (error) {
       console.warn("Campaign progress could not be loaded; starting with a fresh campaign.", error);
     }
@@ -94,7 +102,9 @@ window.SiloGame.Game = class Game {
       localStorage.setItem("silo-pyrometer-campaign", JSON.stringify({
         unlockedPhase: this.unlockedPhase,
         phaseRecords: this.phaseRecords,
-        completedPhases: this.completedPhases
+        completedPhases: this.completedPhases,
+        finalCompleted: this.finalCompleted,
+        finalCompletionTime: this.finalCompletionTime
       }));
     } catch (error) {
       console.warn("Campaign progress could not be saved.", error);
@@ -123,6 +133,22 @@ window.SiloGame.Game = class Game {
         "PHASE 17 // STAGE 1: Complete six filament matches in increasingly long sequences.",
         "STAGE 2: Control all three kiln zones and hold them safe together for 10 seconds.",
         "STAGE 3: Balance both output chutes and keep core stability above 50%."
+      ],
+      18: [
+        "PHASE 18 // STAGE 1: Bring all three kiln zones into their safe bands and hold them for 10 seconds.",
+        "STAGE 2: Match five filament colors while monitoring the fictional pressure stability indicator.",
+        "STAGE 3: Keep core stability above 50% and pressure in the green zone."
+      ],
+      19: [
+        "PHASE 19 // Identify each highlighted virtual chute warning before its response timer expires.",
+        "Adjust supply to the displayed target and confirm the fictional recovery. Wrong selections count toward the mistake limit.",
+        "Keep all three kiln zones safe and core stability above 50% while resolving five events."
+      ],
+      20: [
+        "PHASE 20 // STAGE 1: Complete the six-color master sequence.",
+        "STAGE 2: Hold all three kiln zones in their safe bands for 10 seconds and protect core stability.",
+        "STAGE 3: Complete three hopper routes, two conveyor syncs, three output balances, and clear both virtual blockages.",
+        "FINAL STAGE: Keep pressure and all indicators stable together for the final hold."
       ]
     };
     this.tutorialMessages = phaseNumber === 1
@@ -157,10 +183,11 @@ window.SiloGame.Game = class Game {
     if (!this.completed) return;
     if (this.currentPhase === 20) {
       this.ui.showComplete(false);
-      this.ui.showFinal(this.totalScore, this.totalMatches, this.campaign.coreStability);
+      this.ui.showFinal(this.totalScore, this.totalMatches, this.campaign.coreStability,
+        this.finalCompletionTime, this.totalStars);
       return;
     }
-    if (this.currentPhase >= 11 && this.currentPhase <= 17) {
+    if (this.currentPhase >= 11 && this.currentPhase <= 19) {
       this.ui.showComplete(false);
       this.selectPhase(this.currentPhase + 1);
       return;
@@ -172,8 +199,11 @@ window.SiloGame.Game = class Game {
   playAgain() {
     this.totalScore = 0;
     this.totalMatches = 0;
+    this.totalStars = 0;
     this.phaseRecords = {};
     this.completedPhases = [];
+    this.finalCompleted = false;
+    this.finalCompletionTime = 0;
     this.unlockedPhase = 1;
     this.levelUnlocked = 1;
     this.saveProgress();
@@ -196,7 +226,10 @@ window.SiloGame.Game = class Game {
     window.addEventListener("keydown", (event) => {
       const key = event.key.toLowerCase();
       const chuteSlider = event.target instanceof HTMLInputElement && event.target.dataset.action === "chute-slider";
-      if (!chuteSlider && ["arrowup", "arrowdown", "arrowleft", "arrowright", " "].includes(key)) event.preventDefault();
+      const conveyorEnter = this.controlOpen && key === "enter" && [12, 20].includes(this.currentPhase);
+      if (!chuteSlider && (["arrowup", "arrowdown", "arrowleft", "arrowright", " "].includes(key) || conveyorEnter)) {
+        event.preventDefault();
+      }
       if (event.repeat) return;
 
       if (key === "r") {
@@ -243,6 +276,62 @@ window.SiloGame.Game = class Game {
           if (key === "1" || key === "2") this.selectRecoveryChannel(Number(key) - 1);
           else if (key === "3" || key === "4" || key === "5") {
             this.applyRecovery(["reset", "balance", "clear"][Number(key) - 3]);
+          }
+          return;
+        }
+        if (this.currentPhase === 18) {
+          if (key === "q") this.adjustTemperature(-5);
+          else if (key === "e") this.adjustTemperature(5);
+          else if (key === "[") this.adjustPressure(-5);
+          else if (key === "]") this.adjustPressure(5);
+          else if (key === "arrowup" || key === "w") this.moveZoneSelection(-1);
+          else if (key === "arrowdown" || key === "s") this.moveZoneSelection(1);
+          else if (key === "arrowleft" || key === "a") this.moveColorSelection(-1);
+          else if (key === "arrowright" || key === "d") this.moveColorSelection(1);
+          else if (key === " ") this.chooseColor(this.level.selectedColor, true);
+          else if (["1", "2", "3", "4", "5"].includes(key)) {
+            this.level.selectColor(this.level.colors[Number(key) - 1]);
+            this.refreshUI();
+          }
+          return;
+        }
+        if (this.currentPhase === 19) {
+          if (key === "q") this.adjustTemperature(-5);
+          else if (key === "e") this.adjustTemperature(5);
+          else if (key === "arrowup" || key === "w") this.moveZoneSelection(-1);
+          else if (key === "arrowdown" || key === "s") this.moveZoneSelection(1);
+          else if (key === "arrowleft" || key === "a") this.adjustChute("left:-5");
+          else if (key === "arrowright" || key === "d") this.adjustChute("left:5");
+          else if (key === " ") this.confirmEmergencyResponse();
+          else if (key === "1" || key === "2") this.selectEmergencyChannel(Number(key) - 1);
+          return;
+        }
+        if (this.currentPhase === 20) {
+          const routeAvailable = this.campaign.temperatureTaskComplete &&
+            this.campaign.hopperTaskIndex < this.campaign.config.hopperTaskCount;
+          const outputUnlocked = this.campaign.hopperTaskIndex >= this.campaign.config.hopperTaskCount &&
+            this.campaign.syncTaskIndex >= this.campaign.config.conveyorTaskCount;
+          if (key === "q") this.adjustTemperature(-5);
+          else if (key === "e") this.adjustTemperature(5);
+          else if (key === "[") this.adjustPressure(-5);
+          else if (key === "]") this.adjustPressure(5);
+          else if (key === "arrowup" || key === "w") this.moveZoneSelection(-1);
+          else if (key === "arrowdown" || key === "s") this.moveZoneSelection(1);
+          else if (outputUnlocked && (key === "arrowleft" || key === "a")) this.adjustChute("left:-5");
+          else if (outputUnlocked && (key === "arrowright" || key === "d")) this.adjustChute("left:5");
+          else if (key === "arrowleft" || key === "a") this.moveColorSelection(-1);
+          else if (key === "arrowright" || key === "d") this.moveColorSelection(1);
+          else if (key === "enter") this.toggleConveyor();
+          else if (key === " ") {
+            if (this.campaign.matches < this.campaign.config.matches) this.chooseColor(this.level.selectedColor, true);
+            else if (this.campaign.syncTaskIndex < this.campaign.config.conveyorTaskCount && !routeAvailable) this.synchronizeConveyor();
+            else if (outputUnlocked) this.confirmSupplyBalance();
+          } else if (["1", "2"].includes(key) && routeAvailable) {
+            const route = this.campaign.hopperRoutePlan[this.campaign.hopperTaskIndex];
+            if (route) this.setHopperDestination(`${Number(key) - 1}:${route.destination}`);
+          } else if (["1", "2", "3", "4", "5"].includes(key)) {
+            this.level.selectColor(this.level.colors[Number(key) - 1]);
+            this.refreshUI();
           }
           return;
         }
@@ -326,7 +415,8 @@ window.SiloGame.Game = class Game {
       const x = ((event.clientX - bounds.left) / bounds.width) * this.canvas.width;
       const y = ((event.clientY - bounds.top) / bounds.height) * this.canvas.height;
       if (Math.hypot(x - 680, y - 350) < 70) this.openControl();
-      else if (Math.hypot(x - 506, y - 415) < 90 && this.level.matches === 3) this.openControl();
+      else if (Math.hypot(x - 506, y - 415) < 90 &&
+        (this.campaign || this.level.matches === 3)) this.openControl();
     });
   }
 
@@ -350,7 +440,7 @@ window.SiloGame.Game = class Game {
   }
 
   moveZoneSelection(direction) {
-    if (!this.campaign || ![11, 12, 16, 17].includes(this.currentPhase)) return;
+    if (!this.campaign || ![11, 12, 16, 17, 18, 19, 20].includes(this.currentPhase)) return;
     const count = this.campaign.kilnZones.length;
     this.selectZone((this.campaign.activeZone + direction + count) % count);
   }
@@ -371,6 +461,7 @@ window.SiloGame.Game = class Game {
     if (!this.controlOpen || this.paused || this.completed || this.failed) return;
     if (this.currentPhase === 16 && this.campaign.matches < this.campaign.config.matches) return;
     if (this.currentPhase === 17 && this.campaign.masterMatchCount < this.campaign.config.matches) return;
+    if (this.currentPhase === 20 && this.campaign.sequenceCount < this.campaign.config.sequenceCount) return;
     this.level.adjustTarget(amount);
     this.refreshUI();
   }
@@ -379,6 +470,7 @@ window.SiloGame.Game = class Game {
     if (!this.controlOpen || this.paused || this.completed || this.failed) return;
     if (this.currentPhase === 16 && this.campaign.matches < this.campaign.config.matches) return;
     if (this.currentPhase === 17 && this.campaign.masterMatchCount < this.campaign.config.matches) return;
+    if (this.currentPhase === 20 && this.campaign.sequenceCount < this.campaign.config.sequenceCount) return;
     this.level.toggleKiln();
     this.refreshUI();
   }
@@ -511,6 +603,15 @@ window.SiloGame.Game = class Game {
           : this.campaign && ["combinedControl", "master"].includes(this.campaign.config.engine) &&
             this.campaign.overloadMeter >= this.campaign.config.blockageLimit
             ? "The critical output overload meter reached 100%. Restart and stabilize both channels."
+          : this.campaign && this.campaign.config.engine === "emergency" &&
+            this.campaign.emergencyMistakes >= this.campaign.config.mistakeLimit
+            ? "The virtual emergency mistake limit was reached. Restart and check each warning before confirming recovery."
+          : this.campaign && ["emergency", "ultimate"].includes(this.campaign.config.engine) &&
+            this.campaign.overloadMeter >= this.campaign.config.blockageLimit
+            ? "A critical virtual output overload reached 100%. Restart and stabilize both channels."
+          : this.campaign && ["pressure", "ultimate"].includes(this.campaign.config.engine) &&
+            (this.campaign.pressureStability <= 0 || this.campaign.pressureStability >= this.campaign.config.pressureFailureLimit)
+            ? "The fictional pressure stability meter reached a critical limit."
           : "Core stability reached zero after an unsafe temperature.";
       this.ui.showFailed(true);
     } else if (result.completed) {
@@ -519,22 +620,64 @@ window.SiloGame.Game = class Game {
       this.controlOpen = false;
       this.ui.showControl(false);
       this.phaseScore = this.level.score;
+      const stars = this.calculateStars(this.level, this.campaign);
       this.phaseRecords[this.currentPhase] = {
         score: this.phaseScore,
-        matches: this.campaign ? this.campaign.correctInputs : this.level.matches
+        matches: this.campaign ? this.campaign.correctInputs : this.level.matches,
+        stars,
+        completionTime: this.level.elapsedTime
       };
       this.totalScore = Object.values(this.phaseRecords).reduce((sum, record) => sum + (Number(record.score) || 0), 0);
       this.totalMatches = Object.values(this.phaseRecords).reduce((sum, record) => sum + (Number(record.matches) || 0), 0);
+      this.totalStars = Object.values(this.phaseRecords).reduce((sum, record) => sum + (Number(record.stars) || 0), 0);
+      const totalTime = Object.values(this.phaseRecords).reduce((sum, record) => sum + (Number(record.completionTime) || 0), 0);
       if (!this.completedPhases.includes(this.currentPhase)) this.completedPhases.push(this.currentPhase);
       this.unlockedPhase = Math.max(this.unlockedPhase, Math.min(20, this.currentPhase + 1));
       this.levelUnlocked = this.unlockedPhase;
+      if (this.currentPhase === 20) {
+        this.finalCompleted = true;
+        this.finalCompletionTime = totalTime;
+      }
       this.saveProgress();
-      this.ui.showResults(this.level, this.campaign, this.totalScore, this.totalMatches);
-      this.ui.showComplete(true);
+      if (this.currentPhase === 20) {
+        this.ui.showComplete(false);
+        this.ui.showFinal(this.totalScore, this.totalMatches, this.campaign.coreStability, totalTime, this.totalStars);
+      } else {
+        this.ui.showResults(this.level, this.campaign, this.totalScore, this.totalMatches, stars);
+        this.ui.showComplete(true);
+      }
       this.playTone(523, 0.12, "triangle");
       setTimeout(() => this.playTone(784, 0.2, "triangle"), 120);
     }
     this.refreshUI();
+  }
+
+  calculateStars(level, campaign) {
+    let stars;
+    if (campaign && campaign.phaseNumber === 11) {
+      stars = campaign.coreStability >= 90 && campaign.timeRemaining >= 60
+        ? 3
+        : campaign.coreStability >= 70 ? 2 : 1;
+    } else if (campaign && campaign.phaseNumber >= 12 && campaign.phaseNumber <= 14) {
+      stars = campaign.timeRemaining >= 90 ? 3 : campaign.timeRemaining >= 45 ? 2 : 1;
+      if (campaign.phaseNumber === 12 && campaign.coreStability < 75) stars = Math.min(stars, 2);
+      if ([13, 14].includes(campaign.phaseNumber) && campaign.blockageMeter > 0) stars = Math.min(stars, 2);
+    } else if (campaign && campaign.phaseNumber >= 15 && campaign.phaseNumber <= 17) {
+      stars = campaign.timeRemaining >= 90 ? 3 : campaign.timeRemaining >= 45 ? 2 : 1;
+      if (campaign.phaseNumber === 15 && campaign.chuteOverload.some((meter) => meter > 0)) stars = Math.min(stars, 2);
+      if (campaign.phaseNumber >= 16 && campaign.coreStability < 90) stars = Math.min(stars, 2);
+      if (campaign.phaseNumber >= 16 && campaign.overloadMeter > 0) stars = Math.min(stars, 2);
+    } else if (campaign) {
+      stars = campaign.timeRemaining >= campaign.config.timer * 0.6
+        ? 3
+        : campaign.timeRemaining >= campaign.config.timer * 0.3 ? 2 : 1;
+      if (campaign.coreStability < 90 || campaign.overloadMeter > 0 ||
+        campaign.pressureWarning || campaign.emergencyMistakes > 0) stars = Math.min(stars, 2);
+    } else {
+      stars = level.timeRemaining >= 72 ? 3 : level.timeRemaining >= 36 ? 2 : 1;
+      if (level.coreStability < 90) stars = Math.min(stars, 2);
+    }
+    return stars;
   }
 
   refreshUI() {
@@ -546,15 +689,21 @@ window.SiloGame.Game = class Game {
     if (!this.campaign) return;
     if (this.currentPhase === 16 && this.campaign.hopperTaskIndex < this.campaign.config.hopperTaskCount) return;
     if (this.currentPhase === 17 && !this.campaign.temperatureTaskComplete) return;
+    if (this.currentPhase === 20 &&
+      (this.campaign.hopperTaskIndex < this.campaign.config.hopperTaskCount ||
+        this.campaign.syncTaskIndex < this.campaign.config.conveyorTaskCount)) return;
     const [side, amount] = value.split(":");
     this.campaign.adjustChute(side, Number(amount));
     this.refreshUI();
   }
 
   setChuteSupply(value) {
-    if (!this.campaign || !["distribution", "supplyTasks", "combinedControl", "master"].includes(this.campaign.config.engine)) return;
+    if (!this.campaign || !["distribution", "supplyTasks", "combinedControl", "master", "emergency", "ultimate"].includes(this.campaign.config.engine)) return;
     if (this.currentPhase === 16 && this.campaign.hopperTaskIndex < this.campaign.config.hopperTaskCount) return;
     if (this.currentPhase === 17 && !this.campaign.temperatureTaskComplete) return;
+    if (this.currentPhase === 20 &&
+      (this.campaign.hopperTaskIndex < this.campaign.config.hopperTaskCount ||
+        this.campaign.syncTaskIndex < this.campaign.config.conveyorTaskCount)) return;
     this.campaign.setChuteSupply(value);
     this.refreshUI();
   }
@@ -567,26 +716,26 @@ window.SiloGame.Game = class Game {
   }
 
   toggleConveyor() {
-    if (!this.campaign || this.currentPhase !== 12) return;
+    if (!this.campaign || ![12, 20].includes(this.currentPhase)) return;
     this.campaign.toggleConveyor();
     this.refreshUI();
   }
 
   synchronizeConveyor() {
-    if (!this.campaign || this.currentPhase !== 12) return;
+    if (!this.campaign || ![12, 20].includes(this.currentPhase)) return;
     this.campaign.synchronizeConveyor();
     this.refreshUI();
   }
 
   setHopperDestination(value) {
-    if (!this.campaign || ![13, 16].includes(this.currentPhase)) return;
+    if (!this.campaign || ![13, 16, 20].includes(this.currentPhase)) return;
     const [hopper, destination] = value.split(":");
     this.campaign.setHopperDestination(Number(hopper), destination);
     this.refreshUI();
   }
 
   confirmSupplyBalance() {
-    if (!this.campaign || this.currentPhase !== 15) return;
+    if (!this.campaign || ![15, 20].includes(this.currentPhase)) return;
     this.campaign.confirmSupplyBalance();
     this.refreshUI();
   }
@@ -600,6 +749,24 @@ window.SiloGame.Game = class Game {
   applyRecovery(action) {
     if (!this.campaign || this.currentPhase !== 14) return;
     this.campaign.applyRecovery(action);
+    this.refreshUI();
+  }
+
+  adjustPressure(amount) {
+    if (!this.campaign || ![18, 20].includes(this.currentPhase)) return;
+    this.campaign.adjustPressure(amount);
+    this.refreshUI();
+  }
+
+  selectEmergencyChannel(index) {
+    if (!this.campaign || this.currentPhase !== 19) return;
+    this.campaign.selectEmergencyChannel(index);
+    this.refreshUI();
+  }
+
+  confirmEmergencyResponse() {
+    if (!this.campaign || this.currentPhase !== 19) return;
+    this.campaign.confirmEmergencyResponse();
     this.refreshUI();
   }
 
