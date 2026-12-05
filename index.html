@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#101820">
+  <title>Silo-Chute Pyrometer — Phase 1</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div id="app-shell">
+    <header id="hud-top" aria-label="Game status">
+      <div class="hud-brand">
+        <span class="hud-title">SILO-CHUTE PYROMETER</span>
+        <div class="hud-badges">
+          <span class="badge badge-level">LEVEL 1</span>
+          <span class="badge badge-phase">PHASE 1</span>
+        </div>
+      </div>
+      <div class="hud-metrics">
+        <div class="metric-box"><span class="metric-label">SCORE</span><strong class="metric-value score-value" id="hud-score">0</strong></div>
+        <div class="metric-box"><span class="metric-label">TIMER</span><strong class="metric-value" id="hud-timer">120s</strong></div>
+        <div class="metric-box core-metric">
+          <span class="metric-label">CORE STABILITY</span>
+          <div class="health-bar-wrap"><div class="health-bar-fill" id="hud-core-bar"></div></div>
+          <strong class="metric-value" id="hud-core">100%</strong>
+        </div>
+        <div class="metric-box"><span class="metric-label">MATCHES</span><strong class="metric-value" id="hud-matches">0/3</strong></div>
+      </div>
+      <div class="hud-actions">
+        <button type="button" id="btn-restart" class="hud-btn">RESTART [R]</button>
+        <button type="button" id="btn-pause" class="hud-btn hud-btn-accent">PAUSE [ESC]</button>
+      </div>
+    </header>
+
+    <main id="game-workspace">
+      <section id="canvas-stage" aria-label="Silo training room">
+        <canvas id="gameCanvas" width="960" height="540" aria-label="Interactive pixel art industrial training room"></canvas>
+        <div id="interaction-bar" role="status" aria-live="polite">
+          <span class="prompt-indicator" id="prompt-dot"></span>
+          <span id="hud-instructions">Use A/D or arrow keys to reach the pyrometer panel.</span>
+        </div>
+
+        <section id="menu-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="menu-title">
+          <div class="modal-panel compact-panel">
+            <div class="complete-badge">INDUSTRIAL SAFETY SIMULATION</div>
+            <h2 id="menu-title">SILO-CHUTE PYROMETER</h2>
+            <p class="panel-subtitle">Level 1 // Phase 1 — Beginner Operator Training</p>
+            <button type="button" id="btn-menu-start" class="action-btn">START PHASE 1</button>
+          </div>
+        </section>
+
+        <section id="tutorial-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="tutorial-title">
+          <div class="modal-panel compact-panel">
+            <div class="complete-badge">OPERATOR TRAINING // 01</div>
+            <h2 id="tutorial-title">TRAINING BRIEF</h2>
+            <p class="tutorial-count" id="tutorial-count">INSTRUCTION 1 / 5</p>
+            <p class="panel-subtitle tutorial-message" id="tutorial-message"></p>
+            <button type="button" id="btn-tutorial-next" class="action-btn">NEXT</button>
+          </div>
+        </section>
+
+        <section id="control-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="control-title">
+          <div class="modal-panel control-panel">
+            <div class="panel-header">
+              <div>
+                <h2 id="control-title">PYROMETER CONTROL // P-01</h2>
+                <p class="panel-subtitle">Match the target filament, then safely operate the kiln.</p>
+              </div>
+              <button type="button" id="btn-close-control" class="close-btn">CLOSE [E / ESC]</button>
+            </div>
+            <div class="target-card" id="target-card">
+              <span class="metric-label">TARGET FILAMENT</span>
+              <strong id="target-color">BLUE</strong>
+            </div>
+            <p id="control-feedback" class="control-feedback" role="status" aria-live="polite">Select the filament that matches the target.</p>
+            <p class="control-hint">Click a filament to submit, or choose with [1]–[3] / [←] [→] and press SPACE.</p>
+            <div class="filament-grid">
+              <button type="button" class="filament-card filament-blue" data-color="blue"><span class="filament-bulb-wrap"><span class="filament-coil"></span></span><strong>BLUE</strong><span class="filament-state">FILAMENT A</span></button>
+              <button type="button" class="filament-card filament-green" data-color="green"><span class="filament-bulb-wrap"><span class="filament-coil"></span></span><strong>GREEN</strong><span class="filament-state">FILAMENT B</span></button>
+              <button type="button" class="filament-card filament-yellow" data-color="yellow"><span class="filament-bulb-wrap"><span class="filament-coil"></span></span><strong>YELLOW</strong><span class="filament-state">FILAMENT C</span></button>
+            </div>
+            <div class="match-progress"><span>MATCHING PROGRESS</span><strong id="panel-matches">0 / 3</strong><div class="progress-track"><div id="match-progress-fill"></div></div></div>
+            <div id="kiln-controls" class="kiln-controls hidden">
+              <div class="kiln-control-heading"><div><h3>KILN TEMPERATURE</h3><span>SAFE RANGE: 90–110 °C</span></div><button type="button" id="btn-kiln-toggle" class="action-btn">ACTIVATE KILN</button></div>
+              <p class="control-hint">Use [↑] / [↓] to adjust the target while the controls are open.</p>
+              <div class="temperature-readout"><strong id="current-temperature">80 °C</strong><span>Current</span><strong id="target-temperature">100 °C</strong><span>Target</span></div>
+              <div class="temperature-track"><div class="safe-band"></div><div id="temperature-marker"></div></div>
+              <div class="temperature-actions">
+                <button type="button" id="btn-temp-down" class="secondary-btn">− DECREASE</button>
+                <button type="button" id="btn-temp-up" class="secondary-btn">+ INCREASE</button>
+              </div>
+              <p id="temperature-status" class="temperature-status">Adjust to the safe range and hold for 5 seconds.</p>
+              <div class="hold-track"><div id="hold-progress-fill"></div></div>
+            </div>
+          </div>
+        </section>
+
+        <section id="pause-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="pause-title">
+          <div class="modal-panel compact-panel">
+            <h2 id="pause-title">SYSTEM PAUSED</h2>
+            <p class="panel-subtitle">Training timer and kiln are paused.</p>
+            <div class="modal-btn-group"><button type="button" id="btn-resume" class="action-btn">RESUME [ESC]</button><button type="button" id="btn-pause-restart" class="secondary-btn">RESTART PHASE</button></div>
+          </div>
+        </section>
+
+        <section id="complete-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="complete-title">
+          <div class="modal-panel complete-panel">
+            <div class="complete-badge">TRAINING ZONE CLEARED</div>
+            <h2 id="complete-title">PHASE 1 COMPLETED!</h2>
+            <p class="panel-subtitle">Excellent work, operator. The core is stable.</p>
+            <div class="result-grid">
+              <div><span>FINAL SCORE</span><strong id="result-score">0</strong></div>
+              <div><span>CORRECT MATCHES</span><strong id="result-matches">3 / 3</strong></div>
+              <div><span>TEMPERATURE CONTROL</span><strong id="result-temperature">5.0s safe</strong></div>
+              <div><span>CORE STABILITY</span><strong id="result-core">100%</strong></div>
+              <div class="result-wide"><span>TIME REMAINING</span><strong id="result-time">120s</strong></div>
+            </div>
+            <div class="modal-btn-group"><button type="button" id="btn-next-phase" class="action-btn">NEXT PHASE</button><button type="button" id="btn-complete-replay" class="secondary-btn">REPLAY PHASE</button></div>
+            <p id="phase2-note" class="panel-subtitle hidden">Phase 2 unlocked. More training sectors are coming soon.</p>
+          </div>
+        </section>
+
+        <section id="failed-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="failed-title">
+          <div class="modal-panel compact-panel failure-panel">
+            <div class="complete-badge">SAFETY SHUTDOWN</div>
+            <h2 id="failed-title">TRAINING FAILED!</h2>
+            <p class="panel-subtitle" id="failure-reason">The training timer expired.</p>
+            <div class="modal-btn-group"><button type="button" id="btn-failed-restart" class="action-btn">RESTART PHASE</button><button type="button" id="btn-main-menu" class="secondary-btn">MAIN MENU</button></div>
+          </div>
+        </section>
+      </section>
+
+      <aside id="hud-sidebar" aria-label="Objectives and controls">
+        <div class="sidebar-card">
+          <div class="sidebar-header"><h2>MISSION OBJECTIVES</h2><span class="obj-counter" id="hud-obj-counter">0/3</span></div>
+          <ul id="objectives-list" class="objectives-list"></ul>
+        </div>
+        <div class="sidebar-card controls-card">
+          <h2>CONTROLS</h2>
+          <dl class="controls-list">
+            <div><dt><kbd>A</kbd>/<kbd>←</kbd> <kbd>D</kbd>/<kbd>→</kbd></dt><dd>Move</dd></div>
+            <div><dt><kbd>W</kbd>/<kbd>↑</kbd> <kbd>S</kbd>/<kbd>↓</kbd></dt><dd>Move around room</dd></div>
+            <div><dt><kbd>E</kbd></dt><dd>Interact nearby</dd></div>
+            <div><dt><kbd>SPACE</kbd></dt><dd>Confirm target color</dd></div>
+            <div><dt><kbd>R</kbd></dt><dd>Restart phase</dd></div>
+            <div><dt><kbd>ESC</kbd></dt><dd>Pause / close panel</dd></div>
+          </dl>
+        </div>
+      </aside>
+    </main>
+  </div>
+  <script defer src="js/player.js"></script>
+  <script defer src="js/phase1.js"></script>
+  <script defer src="js/ui.js"></script>
+  <script defer src="js/game.js"></script>
+  <script defer src="js/main.js"></script>
+</body>
+</html>
