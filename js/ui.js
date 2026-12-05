@@ -169,7 +169,8 @@ window.SiloGame.GameUI = class GameUI {
     const colorButtons = colors.map((color) => {
       const lit = features === "sequence" &&
         (level.sequenceLit.includes(color) || (level.sequenceCompleteFlash > 0 && level.lastCompletedSequence.includes(color)));
-      return `<button type="button" class="campaign-color color-${color}${level.selectedColor === color ? " selected" : ""}${lit ? " lit" : ""}" data-action="color" data-value="${color}">${colorLabels[color]}</button>`;
+      const disabled = features === "coreGuard" && level.matches >= config.matches;
+      return `<button type="button" class="campaign-color color-${color}${level.selectedColor === color ? " selected" : ""}${lit ? " lit" : ""}" data-action="color" data-value="${color}" ${disabled ? "disabled" : ""}>${colorLabels[color]}</button>`;
     }).join("");
     const zones = level.kilnZones.map((zone, index) => `<div class="campaign-zone"><button type="button" data-action="zone" data-value="${index}" class="${index === level.activeZone ? "active" : ""}">ZONE ${zone.name}: <span data-zone-temperature="${index}"></span> / TARGET <span data-zone-target="${index}"></span> · SAFE ${zone.safeMin}–${zone.safeMax} ${unit}</button>${features === "zones" ? `<button type="button" data-action="zone-toggle" data-value="${index}" class="${zone.active ? "active" : ""}">${zone.active ? "PAUSE" : "ACTIVATE"} ZONE ${zone.name}</button>` : ""}</div>`).join("");
     const silos = level.siloActive.map((active, index) => `<button type="button" data-action="silo" data-value="${index}">SILO ${index === 0 ? "A" : "B"}: ${active ? "ACTIVE" : "STANDBY"}</button>`).join("");
@@ -180,13 +181,15 @@ window.SiloGame.GameUI = class GameUI {
       : "";
     const conveyorControls = level.conveyorSpeed.map((speed, index) => `<div class="campaign-row"><span>CONVEYOR ${index + 1} <span data-conveyor-speed="${index}"></span>%</span><button data-action="conveyor" data-value="${index}:-5">−</button><button data-action="conveyor" data-value="${index}:5">+</button></div>`).join("");
     const zoneControls = `<div class="campaign-row"><span>TARGET ZONE ${level.kilnZones[level.activeZone].name}: <span data-active-zone-target></span> ${unit}</span><button data-action="temperature" data-value="-5">− TEMP</button><button data-action="temperature" data-value="5">+ TEMP</button></div>`;
-    const showColors = ["intro", "sequence", "master", "rapid", "emergency"].includes(features) ||
+    const showColors = ["intro", "sequence", "master", "rapid", "emergency", "coreGuard"].includes(features) ||
       ["dualSilo", "auger", "hoppers", "dualOutput", "combined", "ultimate"].includes(features);
     const matchesText = level.targetColors.length
       ? `PATTERN ${level.sequenceCount + 1}/${config.sequenceCount} · STEP ${level.sequenceIndex + 1}/${config.sequenceLength}`
       : `TARGET ${level.targetColor.toUpperCase()} · MATCHES ${level.matches}/${config.matches || 3}`;
     const zoneControl = features === "zones"
       ? `<div class="campaign-section"><strong>INDEPENDENT KILN ZONES</strong>${zones}${zoneControls}<p>Activate each zone and hold it within its own safe band for ${config.safeSeconds}s.</p></div>`
+      : level.phaseNumber === 11
+        ? `<div class="campaign-section"><strong>THREE-ZONE KILN CONTROL</strong>${zones}<div class="campaign-row"><button data-action="kiln">${level.kilnActive ? "PAUSE KILN" : "ACTIVATE KILN"}</button>${zoneControls}</div><p>Safe bands: A 100–120 °C · B 140–160 °C · C 180–200 °C</p><p>All zones safe together: <span data-temperature-hold></span> / ${config.safeSeconds}s</p><p class="campaign-zone-status" data-thermal-status aria-live="polite"></p></div>`
       : level.kilnZones.length && features !== "distribution"
         ? `<div class="campaign-section"><strong>KILN ZONES</strong>${zones}<div class="campaign-row"><button data-action="kiln">${level.kilnActive ? "PAUSE KILN" : "ACTIVATE KILN"}</button>${zoneControls}</div><p>Safe range: 90–110 °C · Hold: <span data-temperature-hold></span> / ${config.safeSeconds || 5}s</p></div>`
         : "";
@@ -196,10 +199,13 @@ window.SiloGame.GameUI = class GameUI {
     const rapidMetrics = features === "rapid"
       ? `<div class="campaign-rapid-metrics"><span>DECISION WINDOW <strong><span data-rapid-window></span>s</strong></span><span>ATTEMPTS <strong data-rapid-attempts></strong></span><span>COMBO SCORE <strong data-combo-score></strong></span></div>`
       : "";
-    const showConveyorControls = level.phaseNumber < 6 || level.phaseNumber > 10
+    const phase11Hint = level.phaseNumber === 11
+      ? `<p class="campaign-keyboard-hint">Zones [W]/[S] · Temperature [Q]/[E] · Colors [←]/[→] or [1]–[5] · Confirm [SPACE]</p>`
+      : "";
+    const showConveyorControls = level.phaseNumber < 6 || level.phaseNumber > 11
       ? level.conveyorSpeed.length > 1
       : ["conveyors", "combined", "ultimate"].includes(features);
-    const markup = `<p class="campaign-instruction">${config.title} // ${config.difficulty}</p><p class="campaign-target">${matchesText}</p>${rapidMetrics}${showColors ? `<div class="campaign-color-grid">${colorButtons}</div>` : ""}${zoneControl}${features === "distribution" ? `<div class="campaign-section"><strong>SUPPLY BALANCE (TOTAL 100%)</strong>${chuteSlider}${chuteControls}<p>Balanced hold: <span data-distribution-hold></span> / ${config.safeSeconds || 10}s</p></div>` : ""}${features !== "distribution" && level.isDistributionPhase() ? `<div class="campaign-section"><strong>SUPPLY BALANCE</strong>${chuteControls}<p>Balanced hold: <span data-distribution-hold></span> / ${config.safeSeconds || 10}s</p></div>` : ""}${level.siloActive.length > 1 && ["dualSilo", "combined", "ultimate"].includes(features) ? `<div class="campaign-section"><strong>INDEPENDENT SILOS</strong>${silos}</div>` : ""}${level.blockageStatus.length ? `<div class="campaign-section"><strong>${features === "auger" ? "AUGER SUPPLY RESET" : "SUPPLY BLOCKAGES"}</strong>${blockages}</div>` : ""}${showConveyorControls ? `<div class="campaign-section"><strong>CONVEYOR SYNCHRONIZATION</strong>${conveyorControls}</div>` : ""}${distributionWarning}<p class="campaign-status">${level.feedback}</p>`;
+    const markup = `<p class="campaign-instruction">${config.title} // ${config.difficulty}</p><p class="campaign-target">${matchesText}</p>${phase11Hint}${rapidMetrics}${showColors ? `<div class="campaign-color-grid">${colorButtons}</div>` : ""}${zoneControl}${features === "distribution" ? `<div class="campaign-section"><strong>SUPPLY BALANCE (TOTAL 100%)</strong>${chuteSlider}${chuteControls}<p>Balanced hold: <span data-distribution-hold></span> / ${config.safeSeconds || 10}s</p></div>` : ""}${features !== "distribution" && level.isDistributionPhase() ? `<div class="campaign-section"><strong>SUPPLY BALANCE</strong>${chuteControls}<p>Balanced hold: <span data-distribution-hold></span> / ${config.safeSeconds || 10}s</p></div>` : ""}${level.siloActive.length > 1 && ["dualSilo", "combined", "ultimate"].includes(features) ? `<div class="campaign-section"><strong>INDEPENDENT SILOS</strong>${silos}</div>` : ""}${level.blockageStatus.length ? `<div class="campaign-section"><strong>${features === "auger" ? "AUGER SUPPLY RESET" : "SUPPLY BLOCKAGES"}</strong>${blockages}</div>` : ""}${showConveyorControls ? `<div class="campaign-section"><strong>CONVEYOR SYNCHRONIZATION</strong>${conveyorControls}</div>` : ""}${distributionWarning}<p class="campaign-status">${level.feedback}</p>`;
     if (markup !== this.campaignMarkup) {
       this.campaignMarkup = markup;
       this.campaignControls.innerHTML = markup;
@@ -227,6 +233,15 @@ window.SiloGame.GameUI = class GameUI {
     setText("[data-rapid-window]", Math.max(0, level.targetInterval - level.targetTimer).toFixed(1));
     setText("[data-rapid-attempts]", level.attempts);
     setText("[data-combo-score]", level.comboScore);
+
+    const thermalStatus = this.campaignControls.querySelector("[data-thermal-status]");
+    if (thermalStatus) {
+      const unsafe = level.kilnZones.filter((zone) => !level.isSafe(zone));
+      thermalStatus.className = `campaign-zone-status ${unsafe.length ? "warning" : "safe"}`;
+      thermalStatus.textContent = unsafe.length
+        ? `WARNING: Zone ${unsafe.map((zone) => zone.name).join(", ")} outside safe band. Core stability is draining.`
+        : "ALL THREE ZONES SAFE — CORE STABLE";
+    }
 
     const slider = this.campaignControls.querySelector('input[data-action="chute-slider"]');
     if (slider && document.activeElement !== slider) slider.value = String(level.leftChuteSupply);
@@ -290,12 +305,27 @@ window.SiloGame.GameUI = class GameUI {
   showResults(level, campaign, totalScore, totalMatches) {
     if (campaign) {
       document.getElementById("complete-title").textContent = campaign.phaseNumber === 20 ? "PHASE 20 COMPLETED!" : `PHASE ${campaign.phaseNumber} COMPLETED!`;
-      document.getElementById("result-score").textContent = String(totalScore);
-      document.getElementById("result-matches").textContent = `${totalMatches} successful`;
+      document.getElementById("result-score").textContent = String(campaign.phaseNumber === 11 ? campaign.score : totalScore);
+      document.getElementById("result-matches").textContent = campaign.phaseNumber === 11
+        ? `${campaign.matches} / ${campaign.config.matches}`
+        : `${totalMatches} successful`;
       document.getElementById("result-temperature").textContent = `${campaign.temperatureHold.toFixed(1)}s stable`;
       document.getElementById("result-core").textContent = `${Math.round(campaign.coreStability)}%`;
-      document.getElementById("result-time").textContent = `${Math.ceil(campaign.timeRemaining)}s`;
-      document.getElementById("btn-next-phase").textContent = campaign.phaseNumber === 20 ? "VIEW FINAL VICTORY" : "UNLOCK NEXT PHASE";
+      document.getElementById("result-time-label").textContent = campaign.phaseNumber === 11 ? "COMPLETION TIME" : "TIME REMAINING";
+      document.getElementById("result-time").textContent = campaign.phaseNumber === 11
+        ? `${campaign.elapsedTime.toFixed(1)}s`
+        : `${Math.ceil(campaign.timeRemaining)}s`;
+      document.getElementById("result-stars-card").classList.toggle("hidden", campaign.phaseNumber !== 11);
+      if (campaign.phaseNumber === 11) {
+        const stars = campaign.coreStability >= 90 && campaign.timeRemaining >= 60
+          ? 3
+          : campaign.coreStability >= 70 ? 2 : 1;
+        document.getElementById("result-stars").textContent = "★".repeat(stars);
+      }
+      document.getElementById("btn-next-phase").textContent = campaign.phaseNumber === 11
+        ? "CONTINUE TO PHASE 12"
+        : campaign.phaseNumber === 20 ? "VIEW FINAL VICTORY" : "UNLOCK NEXT PHASE";
+      document.getElementById("btn-complete-replay").textContent = campaign.phaseNumber === 11 ? "RESTART PHASE" : "REPLAY PHASE";
       document.getElementById("phase2-note").classList.add("hidden");
       document.getElementById("btn-view-levels").classList.remove("hidden");
       if (campaign.phaseNumber === 20) {
@@ -309,7 +339,10 @@ window.SiloGame.GameUI = class GameUI {
       document.getElementById("result-temperature").textContent = `${level.temperatureHold.toFixed(1)}s safe`;
       document.getElementById("result-core").textContent = `${Math.round(level.coreStability)}%`;
       document.getElementById("result-time").textContent = `${Math.ceil(level.timeRemaining)}s`;
+      document.getElementById("result-time-label").textContent = "TIME REMAINING";
+      document.getElementById("result-stars-card").classList.add("hidden");
       document.getElementById("btn-next-phase").textContent = "UNLOCK NEXT PHASE";
+      document.getElementById("btn-complete-replay").textContent = "REPLAY PHASE";
       document.getElementById("btn-view-levels").classList.remove("hidden");
     }
   }

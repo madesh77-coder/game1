@@ -137,6 +137,11 @@ window.SiloGame.Game = class Game {
       this.ui.showFinal(this.totalScore, this.totalMatches, this.campaign.coreStability);
       return;
     }
+    if (this.currentPhase === 11) {
+      this.ui.showComplete(false);
+      this.selectPhase(12);
+      return;
+    }
     this.ui.showComplete(false);
     this.ui.showLevels(true, this.unlockedPhase, this.currentPhase + 1);
   }
@@ -187,6 +192,20 @@ window.SiloGame.Game = class Game {
       if (this.paused || this.completed || this.failed) return;
       if (this.controlOpen) {
         if (chuteSlider) return;
+        if (this.currentPhase === 11) {
+          if (key === "q") this.adjustTemperature(-5);
+          else if (key === "e") this.adjustTemperature(5);
+          else if (key === "arrowup" || key === "w") this.moveZoneSelection(-1);
+          else if (key === "arrowdown" || key === "s") this.moveZoneSelection(1);
+          else if (key === "arrowleft" || key === "a") this.moveColorSelection(-1);
+          else if (key === "arrowright" || key === "d") this.moveColorSelection(1);
+          else if (key === " ") this.chooseColor(this.level.selectedColor, true);
+          else if (["1", "2", "3", "4", "5"].includes(key)) {
+            this.level.selectColor(this.level.colors[Number(key) - 1]);
+            this.refreshUI();
+          }
+          return;
+        }
         if (key === "e") {
           this.closeControl();
           return;
@@ -259,6 +278,12 @@ window.SiloGame.Game = class Game {
     this.refreshUI();
   }
 
+  moveZoneSelection(direction) {
+    if (!this.campaign || this.currentPhase !== 11) return;
+    const count = this.campaign.kilnZones.length;
+    this.selectZone((this.campaign.activeZone + direction + count) % count);
+  }
+
   chooseColor(color, confirm) {
     if (!this.controlOpen || this.paused || this.completed || this.failed) return;
     this.level.selectColor(color);
@@ -286,6 +311,9 @@ window.SiloGame.Game = class Game {
   openControl() {
     if (this.controlOpen || this.paused || !this.started || this.completed || this.failed) return;
     this.controlOpen = true;
+    if (this.currentPhase === 11 && this.campaign.feedback === "Open the control panel to begin this phase.") {
+      this.campaign.feedback = "Match five colors, set all three safe bands, then activate the kiln.";
+    }
     this.clearKeys();
     this.ui.showControl(true);
     this.refreshUI();
