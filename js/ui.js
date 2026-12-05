@@ -64,10 +64,15 @@ window.SiloGame.GameUI = class GameUI {
       else if (action === "kiln") this.callbacks.onToggleKiln();
       else if (action === "temperature") this.callbacks.onAdjustTemperature(Number(value));
       else if (action === "zone") this.callbacks.onSelectZone(Number(value));
+      else if (action === "zone-toggle") this.callbacks.onToggleZone(Number(value));
       else if (action === "silo") this.callbacks.onToggleSilo(Number(value));
       else if (action === "chute") this.callbacks.onAdjustChute(value);
       else if (action === "conveyor") this.callbacks.onAdjustConveyor(value);
       else if (action === "blockage") this.callbacks.onClearBlockage(Number(value));
+    });
+    this.campaignControls.addEventListener("input", (event) => {
+      const slider = event.target.closest('input[data-action="chute-slider"]');
+      if (slider) this.callbacks.onSetChuteSupply(Number(slider.value));
     });
   }
 
@@ -90,7 +95,7 @@ window.SiloGame.GameUI = class GameUI {
       ? `${level.matches}/${campaign.config.matches || campaign.config.sequenceCount || 3}`
       : `${level.matches}/3`;
     document.getElementById("hud-kiln").textContent = campaign
-      ? `${Math.round(campaign.temperature)} °C${campaign.kilnZones.length > 1 ? ` / ${campaign.kilnZones.length}Z` : ""}`
+      ? `${Math.round(campaign.temperature)} ${config.temperatureUnit || "°C"}${campaign.kilnZones.length > 1 ? ` / ${campaign.kilnZones.length}Z` : ""}`
       : `${Math.round(level.temperature)} °C`;
     document.getElementById("hud-chutes").textContent = campaign
       ? `${Math.round(campaign.leftChuteSupply)} / ${Math.round(campaign.rightChuteSupply)}`
@@ -122,7 +127,9 @@ window.SiloGame.GameUI = class GameUI {
       document.getElementById("target-color").textContent = campaign.targetColors.length
         ? campaign.targetColors.map((color, index) => index === campaign.sequenceIndex ? `[${color.toUpperCase()}]` : color.toUpperCase()).join(" → ")
         : campaign.targetColor.toUpperCase();
-      document.getElementById("target-card").dataset.color = campaign.targetColor;
+      document.getElementById("target-card").dataset.color = campaign.targetColors.length
+        ? campaign.targetColors[campaign.sequenceIndex]
+        : campaign.targetColor;
       document.getElementById("control-feedback").textContent = campaign.feedback;
       const required = campaign.config.matches || campaign.config.sequenceCount || 3;
       document.getElementById("panel-matches").textContent = `${campaign.matches} / ${required}`;
@@ -157,23 +164,80 @@ window.SiloGame.GameUI = class GameUI {
     const config = level.config;
     const features = config.engine;
     const colors = level.colors;
+    const unit = config.temperatureUnit || "°C";
     const colorLabels = { blue: "BLUE", green: "GREEN", yellow: "YELLOW", orange: "ORANGE", red: "RED" };
-    const colorButtons = colors.map((color) => `<button type="button" class="campaign-color color-${color}${level.selectedColor === color ? " selected" : ""}" data-action="color" data-value="${color}">${colorLabels[color]}</button>`).join("");
-    const zones = level.kilnZones.map((zone, index) => `<button type="button" data-action="zone" data-value="${index}" class="${index === level.activeZone ? "active" : ""}">ZONE ${zone.name}: ${Math.round(zone.temperature)}° / TARGET ${Math.round(zone.target)}°</button>`).join("");
+    const colorButtons = colors.map((color) => {
+      const lit = features === "sequence" &&
+        (level.sequenceLit.includes(color) || (level.sequenceCompleteFlash > 0 && level.lastCompletedSequence.includes(color)));
+      return `<button type="button" class="campaign-color color-${color}${level.selectedColor === color ? " selected" : ""}${lit ? " lit" : ""}" data-action="color" data-value="${color}">${colorLabels[color]}</button>`;
+    }).join("");
+    const zones = level.kilnZones.map((zone, index) => `<div class="campaign-zone"><button type="button" data-action="zone" data-value="${index}" class="${index === level.activeZone ? "active" : ""}">ZONE ${zone.name}: <span data-zone-temperature="${index}"></span> / TARGET <span data-zone-target="${index}"></span> · SAFE ${zone.safeMin}–${zone.safeMax} ${unit}</button>${features === "zones" ? `<button type="button" data-action="zone-toggle" data-value="${index}" class="${zone.active ? "active" : ""}">${zone.active ? "PAUSE" : "ACTIVATE"} ZONE ${zone.name}</button>` : ""}</div>`).join("");
     const silos = level.siloActive.map((active, index) => `<button type="button" data-action="silo" data-value="${index}">SILO ${index === 0 ? "A" : "B"}: ${active ? "ACTIVE" : "STANDBY"}</button>`).join("");
-    const blockages = level.blockageStatus.map((blocked, index) => `<button type="button" data-action="blockage" data-value="${index}" ${blocked ? "" : "disabled"}>ROUTE ${index + 1}: ${blocked ? "RESET BLOCKAGE" : "FLOW RESTORED"}</button>`).join("");
-    const chuteControls = `<div class="campaign-row"><span>LEFT CHUTE ${Math.round(level.leftChuteSupply)}%</span><button data-action="chute" data-value="left:-5">−</button><button data-action="chute" data-value="left:5">+</button></div><div class="campaign-row"><span>RIGHT CHUTE ${Math.round(level.rightChuteSupply)}%</span><button data-action="chute" data-value="right:-5">−</button><button data-action="chute" data-value="right:5">+</button></div>`;
-    const conveyorControls = level.conveyorSpeed.map((speed, index) => `<div class="campaign-row"><span>CONVEYOR ${index + 1} ${Math.round(speed)}%</span><button data-action="conveyor" data-value="${index}:-5">−</button><button data-action="conveyor" data-value="${index}:5">+</button></div>`).join("");
-    const zoneControls = `<div class="campaign-row"><span>TARGET ZONE ${level.kilnZones[level.activeZone].name}: ${Math.round(level.targetTemperature)} °C</span><button data-action="temperature" data-value="-5">− TEMP</button><button data-action="temperature" data-value="5">+ TEMP</button></div>`;
+    const blockages = level.blockageStatus.map((blocked, index) => `<button type="button" data-action="blockage" data-value="${index}" ${blocked ? "" : "disabled"}>${features === "auger" ? "AUGER RESET" : `ROUTE ${index + 1}: ${blocked ? "RESET BLOCKAGE" : "FLOW RESTORED"}`}</button>`).join("");
+    const chuteControls = `<div class="campaign-row"><span>LEFT CHUTE <span data-chute-level="left"></span>%</span><button data-action="chute" data-value="left:-5">−</button><button data-action="chute" data-value="left:5">+</button></div><div class="campaign-row"><span>RIGHT CHUTE <span data-chute-level="right"></span>%</span><button data-action="chute" data-value="right:-5">−</button><button data-action="chute" data-value="right:5">+</button></div>`;
+    const chuteSlider = features === "distribution"
+      ? `<label class="campaign-slider-label" for="chute-distribution">LEFT / RIGHT DISTRIBUTION <input id="chute-distribution" type="range" min="0" max="100" step="5" value="50" data-action="chute-slider" aria-label="Left chute supply percentage"><span><span data-chute-level="left"></span>% / <span data-chute-level="right"></span>%</span></label><p class="campaign-balance" data-balance-status aria-live="polite"></p><p>Target range: 35–65% per chute. Use [←] / [→] or adjust the slider.</p>`
+      : "";
+    const conveyorControls = level.conveyorSpeed.map((speed, index) => `<div class="campaign-row"><span>CONVEYOR ${index + 1} <span data-conveyor-speed="${index}"></span>%</span><button data-action="conveyor" data-value="${index}:-5">−</button><button data-action="conveyor" data-value="${index}:5">+</button></div>`).join("");
+    const zoneControls = `<div class="campaign-row"><span>TARGET ZONE ${level.kilnZones[level.activeZone].name}: <span data-active-zone-target></span> ${unit}</span><button data-action="temperature" data-value="-5">− TEMP</button><button data-action="temperature" data-value="5">+ TEMP</button></div>`;
     const showColors = ["intro", "sequence", "master", "rapid", "emergency"].includes(features) ||
       ["dualSilo", "auger", "hoppers", "dualOutput", "combined", "ultimate"].includes(features);
     const matchesText = level.targetColors.length
       ? `PATTERN ${level.sequenceCount + 1}/${config.sequenceCount} · STEP ${level.sequenceIndex + 1}/${config.sequenceLength}`
       : `TARGET ${level.targetColor.toUpperCase()} · MATCHES ${level.matches}/${config.matches || 3}`;
-    const markup = `<p class="campaign-instruction">${config.title} // ${config.difficulty}</p><p class="campaign-target">${matchesText}</p>${showColors ? `<div class="campaign-color-grid">${colorButtons}</div>` : ""}${level.kilnZones.length ? `<div class="campaign-section"><strong>KILN ZONES</strong>${zones}<div class="campaign-row"><button data-action="kiln">${level.kilnActive ? "PAUSE KILN" : "ACTIVATE KILN"}</button>${zoneControls}</div><p>Safe range: 90–110 °C · Hold: ${level.temperatureHold.toFixed(1)} / ${config.safeSeconds || 5}s</p></div>` : ""}${level.siloActive.length > 1 && ["dualSilo", "combined", "ultimate"].includes(features) ? `<div class="campaign-section"><strong>INDEPENDENT SILOS</strong>${silos}</div>` : ""}${level.blockageStatus.length ? `<div class="campaign-section"><strong>SUPPLY BLOCKAGES</strong>${blockages}</div>` : ""}${level.isDistributionPhase() ? `<div class="campaign-section"><strong>SUPPLY BALANCE (TOTAL 100%)</strong>${chuteControls}<p>Balanced hold: ${level.distributionHold.toFixed(1)} / ${config.safeSeconds || 10}s</p></div>` : ""}${level.conveyorSpeed.length > 1 ? `<div class="campaign-section"><strong>CONVEYOR SYNCHRONIZATION</strong>${conveyorControls}</div>` : ""}<p class="campaign-status">${level.feedback}</p>`;
+    const zoneControl = features === "zones"
+      ? `<div class="campaign-section"><strong>INDEPENDENT KILN ZONES</strong>${zones}${zoneControls}<p>Activate each zone and hold it within its own safe band for ${config.safeSeconds}s.</p></div>`
+      : level.kilnZones.length && features !== "distribution"
+        ? `<div class="campaign-section"><strong>KILN ZONES</strong>${zones}<div class="campaign-row"><button data-action="kiln">${level.kilnActive ? "PAUSE KILN" : "ACTIVATE KILN"}</button>${zoneControls}</div><p>Safe range: 90–110 °C · Hold: <span data-temperature-hold></span> / ${config.safeSeconds || 5}s</p></div>`
+        : "";
+    const distributionWarning = features === "auger" && level.blockageStatus.some(Boolean)
+      ? `<p class="campaign-warning" role="alert">AUGER BLOCKAGE WARNING!</p>`
+      : "";
+    const rapidMetrics = features === "rapid"
+      ? `<div class="campaign-rapid-metrics"><span>DECISION WINDOW <strong><span data-rapid-window></span>s</strong></span><span>ATTEMPTS <strong data-rapid-attempts></strong></span><span>COMBO SCORE <strong data-combo-score></strong></span></div>`
+      : "";
+    const showConveyorControls = level.phaseNumber < 6 || level.phaseNumber > 10
+      ? level.conveyorSpeed.length > 1
+      : ["conveyors", "combined", "ultimate"].includes(features);
+    const markup = `<p class="campaign-instruction">${config.title} // ${config.difficulty}</p><p class="campaign-target">${matchesText}</p>${rapidMetrics}${showColors ? `<div class="campaign-color-grid">${colorButtons}</div>` : ""}${zoneControl}${features === "distribution" ? `<div class="campaign-section"><strong>SUPPLY BALANCE (TOTAL 100%)</strong>${chuteSlider}${chuteControls}<p>Balanced hold: <span data-distribution-hold></span> / ${config.safeSeconds || 10}s</p></div>` : ""}${features !== "distribution" && level.isDistributionPhase() ? `<div class="campaign-section"><strong>SUPPLY BALANCE</strong>${chuteControls}<p>Balanced hold: <span data-distribution-hold></span> / ${config.safeSeconds || 10}s</p></div>` : ""}${level.siloActive.length > 1 && ["dualSilo", "combined", "ultimate"].includes(features) ? `<div class="campaign-section"><strong>INDEPENDENT SILOS</strong>${silos}</div>` : ""}${level.blockageStatus.length ? `<div class="campaign-section"><strong>${features === "auger" ? "AUGER SUPPLY RESET" : "SUPPLY BLOCKAGES"}</strong>${blockages}</div>` : ""}${showConveyorControls ? `<div class="campaign-section"><strong>CONVEYOR SYNCHRONIZATION</strong>${conveyorControls}</div>` : ""}${distributionWarning}<p class="campaign-status">${level.feedback}</p>`;
     if (markup !== this.campaignMarkup) {
       this.campaignMarkup = markup;
       this.campaignControls.innerHTML = markup;
+    }
+    this.updateCampaignValues(level);
+  }
+
+  updateCampaignValues(level) {
+    const setText = (selector, value) => {
+      this.campaignControls.querySelectorAll(selector).forEach((element) => {
+        element.textContent = String(value);
+      });
+    };
+    level.kilnZones.forEach((zone, index) => {
+      setText(`[data-zone-temperature="${index}"]`, `${Math.round(zone.temperature)}${level.config.temperatureUnit ? "" : "°"}`);
+      setText(`[data-zone-target="${index}"]`, `${Math.round(zone.target)}${level.config.temperatureUnit ? "" : "°"}`);
+    });
+    setText("[data-active-zone-target]", Math.round(level.targetTemperature));
+    setText("[data-temperature-hold]", level.temperatureHold.toFixed(1));
+    setText("[data-distribution-hold]", level.distributionHold.toFixed(1));
+    setText('[data-chute-level="left"]', Math.round(level.leftChuteSupply));
+    setText('[data-chute-level="right"]', Math.round(level.rightChuteSupply));
+    setText("[data-conveyor-speed='0']", Math.round(level.conveyorSpeed[0]));
+    setText("[data-conveyor-speed='1']", Math.round(level.conveyorSpeed[1]));
+    setText("[data-rapid-window]", Math.max(0, level.targetInterval - level.targetTimer).toFixed(1));
+    setText("[data-rapid-attempts]", level.attempts);
+    setText("[data-combo-score]", level.comboScore);
+
+    const slider = this.campaignControls.querySelector('input[data-action="chute-slider"]');
+    if (slider && document.activeElement !== slider) slider.value = String(level.leftChuteSupply);
+    const balance = this.campaignControls.querySelector("[data-balance-status]");
+    if (balance) {
+      const stable = level.leftChuteSupply >= 35 && level.leftChuteSupply <= 65 &&
+        level.rightChuteSupply >= 35 && level.rightChuteSupply <= 65;
+      const overloaded = level.leftChuteSupply < 25 || level.leftChuteSupply > 75 ||
+        level.rightChuteSupply < 25 || level.rightChuteSupply > 75;
+      balance.className = `campaign-balance ${stable ? "balanced" : overloaded ? "overloaded" : "warning"}`;
+      balance.textContent = stable ? "● BALANCED SUPPLY" : overloaded ? "● OVERLOAD WARNING" : "● SUPPLY OUT OF RANGE";
     }
   }
 

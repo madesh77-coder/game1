@@ -6,11 +6,11 @@ window.SiloGame.PHASE_CONFIGS = {
   3: { level: 1, title: "Core Watch", difficulty: "Easy", timer: 120, engine: "intro", matches: 3, safeSeconds: 7, coreFloor: 80 },
   4: { level: 1, title: "Silo-Chute Basics", difficulty: "Easy", timer: 120, engine: "intro", matches: 4, safeSeconds: 8 },
   5: { level: 2, title: "Dual Silo Control", difficulty: "Easy", timer: 150, engine: "dualSilo", matches: 4, safeSeconds: 6 },
-  6: { level: 2, title: "Filament Combination", difficulty: "Normal", timer: 150, engine: "sequence", sequenceCount: 4, sequenceLength: 3 },
+  6: { level: 2, title: "Filament Combination", difficulty: "Normal", timer: 150, engine: "sequence", sequenceCount: 4, sequenceLength: 3, colorPoints: 100, sequenceBonus: 250 },
   7: { level: 2, title: "Supply Distribution", difficulty: "Normal", timer: 150, engine: "distribution", safeSeconds: 10 },
-  8: { level: 2, title: "Auger Introduction", difficulty: "Normal", timer: 150, engine: "auger", matches: 3, safeSeconds: 6, coreFloor: 50, hopperCount: 1 },
-  9: { level: 3, title: "Multiple Kiln Zones", difficulty: "Normal", timer: 180, engine: "zones", zoneCount: 3, safeSeconds: 10 },
-  10: { level: 3, title: "Rapid Color Matching", difficulty: "Hard", timer: 150, engine: "rapid", matches: 5, safeSeconds: 5, targetInterval: 5 },
+  8: { level: 2, title: "Auger Introduction", difficulty: "Normal", timer: 150, engine: "auger", matches: 3, safeSeconds: 6, coreFloor: 50, hopperCount: 1, blockageCount: 1, collisionLimit: 4 },
+  9: { level: 3, title: "Multiple Kiln Zones", difficulty: "Normal", timer: 180, engine: "zones", zoneCount: 3, safeSeconds: 10, temperatureUnit: "units", zoneRanges: [{ min: 100, max: 120, target: 110 }, { min: 140, max: 160, target: 150 }, { min: 180, max: 200, target: 190 }] },
+  10: { level: 3, title: "Rapid Color Matching", difficulty: "Hard", timer: 150, engine: "rapid", matches: 5, safeSeconds: 5, targetInterval: 5, attempts: 3, matchBonus: 500 },
   11: { level: 3, title: "Fragile Core Protection", difficulty: "Hard", timer: 180, engine: "coreGuard", safeSeconds: 12, coreFloor: 60 },
   12: { level: 3, title: "Conveyor Synchronization", difficulty: "Hard", timer: 180, engine: "conveyors", safeSeconds: 15 },
   13: { level: 4, title: "Moving Auger Hoppers", difficulty: "Hard", timer: 180, engine: "hoppers", matches: 4, hopperCount: 2, collisionLimit: 3 },
@@ -36,6 +36,13 @@ window.SiloGame.CampaignPhase = class CampaignPhase {
     this.reset();
   }
 
+  setChuteSupply(leftSupply) {
+    const left = Math.max(0, Math.min(100, Math.round(leftSupply / 5) * 5));
+    this.siloSupply = [left, 100 - left];
+    this.leftChuteSupply = this.siloSupply[0];
+    this.rightChuteSupply = this.siloSupply[1];
+  }
+
   reset() {
     const config = this.config;
     this.elapsedTime = 0;
@@ -52,17 +59,28 @@ window.SiloGame.CampaignPhase = class CampaignPhase {
     this.sequenceCount = 0;
     this.targetTimer = 0;
     this.targetInterval = config.targetInterval || 0;
+    this.attempts = config.attempts || 0;
+    this.comboScore = 0;
+    this.sequenceLit = [];
+    this.lastCompletedSequence = [];
+    this.sequenceCompleteFlash = 0;
     this.temperature = 80;
     this.targetTemperature = 100;
     this.kilnActive = false;
-    this.kilnZones = Array.from({ length: config.zoneCount || 1 }, (_, index) => ({
-      name: String.fromCharCode(65 + index),
-      temperature: 80 + (index % 2) * 5,
-      target: config.zoneCount > 1 && index === 1 ? 85
-        : config.zoneCount > 2 && index === 2 ? 120
-          : 100,
-      safeSeconds: 0
-    }));
+    this.kilnZones = Array.from({ length: config.zoneCount || 1 }, (_, index) => {
+      const range = config.zoneRanges && config.zoneRanges[index];
+      return {
+        name: String.fromCharCode(65 + index),
+        temperature: range ? range.min - 20 : 80 + (index % 2) * 5,
+        target: range ? range.target : config.zoneCount > 1 && index === 1 ? 85
+          : config.zoneCount > 2 && index === 2 ? 120
+            : 100,
+        safeMin: range ? range.min : 90,
+        safeMax: range ? range.max : 110,
+        active: config.engine === "zones" ? false : undefined,
+        safeSeconds: 0
+      };
+    });
     this.activeZone = 0;
     this.temperatureHold = 0;
     this.coreStability = 100;
@@ -108,9 +126,9 @@ window.SiloGame.CampaignPhase = class CampaignPhase {
           ? ["Align three pyrometer filament targets.", "Protect core stability above 80%.", "Hold the kiln in its safe range for 7 seconds."]
           : ["Match four filament targets.", "Maintain safe kiln operation for 8 seconds."],
       dualSilo: ["Align the pyrometer filaments.", "Activate both independent silos.", "Hold the kiln in its safe range."],
-      sequence: ["Read the displayed color pattern.", "Enter four color sequences in order.", "Keep the fragile core stable."],
+      sequence: ["Read the displayed color pattern.", "Complete four three-color combinations in order.", "Keep the kiln safe and the fragile core stable."],
       distribution: ["Balance the limited supply between both chutes.", "Keep both supply meters in range for 10 seconds."],
-      auger: ["Align three pyrometer targets.", "Avoid the moving auger.", "Keep the kiln and core stable."],
+      auger: ["Align three pyrometer targets.", "Avoid the moving auger (4 collisions maximum).", "Reset the simulated blockage and hold stable kiln flow."],
       zones: ["Adjust kiln zones A, B and C independently.", "Hold every zone in range for 10 seconds."],
       rapid: ["Complete five consecutive rapid color matches.", "Maintain safe kiln conditions."],
       coreGuard: ["Keep the core above 60% stability.", "Hold safe kiln temperature for 12 seconds."],
@@ -131,6 +149,7 @@ window.SiloGame.CampaignPhase = class CampaignPhase {
   newSequence() {
     this.targetColors = Array.from({ length: this.config.sequenceLength }, () => this.randomColor());
     this.sequenceIndex = 0;
+    this.sequenceLit = [];
   }
 
   selectColor(color) {
@@ -146,6 +165,14 @@ window.SiloGame.CampaignPhase = class CampaignPhase {
       this.correctInputs += 1;
       this.matches += 1;
       this.score += 100;
+      if (engine === "rapid") {
+        this.comboScore += 100;
+        this.targetInterval = Math.max(3, this.targetInterval - 0.5);
+        if (this.matches === this.config.matches) {
+          this.score += this.config.matchBonus || 500;
+          this.comboScore += this.config.matchBonus || 500;
+        }
+      }
       this.feedback = `${this.selectedColor.toUpperCase()} aligned.`;
       if (engine === "rapid" || engine === "emergency") {
         this.targetColor = this.randomColor();
@@ -159,6 +186,11 @@ window.SiloGame.CampaignPhase = class CampaignPhase {
 
     this.score -= 20;
     if (engine === "rapid" || engine === "emergency") this.matches = 0;
+    if (engine === "rapid") {
+      this.comboScore = 0;
+      this.targetColor = this.randomColor();
+      this.targetTimer = 0;
+    }
     this.coreStability = Math.max(0, this.coreStability - (engine === "coreGuard" ? 7 : 2));
     this.coreStabilities = this.coreStabilities.map((stability) => Math.max(0, stability - 2));
     this.feedback = `Wrong filament. Target is ${this.targetColor.toUpperCase()}.`;
@@ -170,11 +202,14 @@ window.SiloGame.CampaignPhase = class CampaignPhase {
     if (this.selectedColor === this.targetColors[this.sequenceIndex]) {
       this.correctInputs += 1;
       this.sequenceIndex += 1;
-      this.score += 25;
+      this.sequenceLit = this.targetColors.slice(0, this.sequenceIndex);
+      this.score += this.config.colorPoints || 25;
       if (this.sequenceIndex >= this.targetColors.length) {
         this.sequenceCount += 1;
         this.matches = this.sequenceCount;
-        this.score += 100;
+        this.score += this.config.sequenceBonus || 100;
+        this.lastCompletedSequence = [...this.targetColors];
+        this.sequenceCompleteFlash = 0.8;
         this.feedback = `Pattern ${this.sequenceCount} complete!`;
         this.newSequence();
       } else {
@@ -185,6 +220,7 @@ window.SiloGame.CampaignPhase = class CampaignPhase {
     }
     this.score -= 20;
     this.sequenceIndex = 0;
+    this.sequenceLit = [];
     this.coreStability = Math.max(0, this.coreStability - 3);
     this.feedback = `Sequence error. Start again from ${this.targetColors[0].toUpperCase()}.`;
     return "wrong";
@@ -192,7 +228,7 @@ window.SiloGame.CampaignPhase = class CampaignPhase {
 
   adjustTarget(amount) {
     const zone = this.kilnZones[this.activeZone];
-    if (zone) zone.target = Math.max(70, Math.min(140, zone.target + amount));
+    if (zone) zone.target = Math.max(70, Math.min(this.config.engine === "zones" ? 220 : 140, zone.target + amount));
     this.targetTemperature = zone ? zone.target : this.targetTemperature;
   }
 
@@ -216,8 +252,20 @@ window.SiloGame.CampaignPhase = class CampaignPhase {
 
   toggleKiln() {
     this.kilnActive = !this.kilnActive;
+    if (this.config.engine === "zones") {
+      this.kilnZones.forEach((zone) => { zone.active = this.kilnActive; });
+    }
     this.feedback = this.kilnActive ? "Kiln active. Monitor all temperature zones." : "Kiln paused.";
     if (this.kilnActive) this.overheat = false;
+  }
+
+  toggleZone(index) {
+    const zone = this.kilnZones[index];
+    if (this.config.engine !== "zones" || !zone) return;
+    zone.active = !zone.active;
+    this.kilnActive = this.kilnZones.some((kilnZone) => kilnZone.active);
+    if (zone.active) this.overheat = false;
+    this.feedback = `Zone ${zone.name} ${zone.active ? "activated" : "paused"}.`;
   }
 
   setConveyor(index, amount) {
@@ -233,7 +281,7 @@ window.SiloGame.CampaignPhase = class CampaignPhase {
   }
 
   isSafe(zone) {
-    return zone.temperature >= 90 && zone.temperature <= 110;
+    return zone.temperature >= zone.safeMin && zone.temperature <= zone.safeMax;
   }
 
   update(dt, player) {
@@ -241,11 +289,21 @@ window.SiloGame.CampaignPhase = class CampaignPhase {
     this.timeRemaining = Math.max(0, this.timeRemaining - dt);
     this.warningFlash = Math.max(0, this.warningFlash - dt);
     this.collisionCooldown = Math.max(0, this.collisionCooldown - dt);
+    this.sequenceCompleteFlash = Math.max(0, this.sequenceCompleteFlash - dt);
     this.targetTimer += dt;
     if (this.targetInterval > 0 && this.targetTimer >= this.targetInterval) {
-      this.targetColor = this.randomColor();
       this.targetTimer = 0;
-      this.feedback = "Target changed — match quickly!";
+      if (this.config.engine === "rapid") {
+        this.attempts = Math.max(0, this.attempts - 1);
+        this.matches = 0;
+        this.comboScore = 0;
+        this.targetInterval = Math.max(3, this.targetInterval - 0.5);
+        this.warningFlash = 0.6;
+        this.feedback = "Decision window expired — one attempt lost.";
+      } else {
+        this.targetColor = this.randomColor();
+        this.feedback = "Target changed — match quickly!";
+      }
     }
     this.nearPanel = Math.hypot(player.x + 16 - 680, player.y + 26 - 360) < 112;
     this.nearKiln = Math.hypot(player.x + 16 - 506, player.y + 26 - 418) < 112;
@@ -265,13 +323,20 @@ window.SiloGame.CampaignPhase = class CampaignPhase {
 
     if (this.kilnActive) {
       this.kilnZones.forEach((zone) => {
+        const zoneActive = this.config.engine === "zones" ? zone.active : this.kilnActive;
+        if (!zoneActive) {
+          zone.safeSeconds = 0;
+          return;
+        }
         const difference = zone.target - zone.temperature;
         zone.temperature += Math.sign(difference) * Math.min(Math.abs(difference), 12 * dt);
-        if (zone.temperature >= 125) {
-          zone.temperature = 125;
+        const safetyLimit = this.config.engine === "zones" ? 210 : 125;
+        if (zone.temperature >= safetyLimit) {
+          zone.temperature = safetyLimit;
           this.kilnActive = false;
           this.overheat = true;
           this.coreStability = Math.max(0, this.coreStability - 15);
+          if (this.config.engine === "zones") this.kilnZones.forEach((kilnZone) => { kilnZone.active = false; });
           this.warningFlash = 1;
           this.feedback = "OVERHEAT! Kiln safety interlock engaged.";
         }
@@ -307,6 +372,7 @@ window.SiloGame.CampaignPhase = class CampaignPhase {
     this.updateObjectiveState();
     const completed = this.isPhaseComplete();
     const failed = this.timeRemaining <= 0 || this.coreStability <= 0 ||
+      (this.config.engine === "rapid" && this.attempts <= 0) ||
       this.collisionCount > (this.config.collisionLimit || Infinity);
     return { completed, failed };
   }
@@ -328,7 +394,7 @@ window.SiloGame.CampaignPhase = class CampaignPhase {
     const allSilos = this.siloActive.every(Boolean);
     const balanced = this.leftChuteSupply >= 35 && this.leftChuteSupply <= 65;
     const noCollisions = this.collisionCount <= (this.config.collisionLimit || Infinity);
-    const targetsSafe = this.kilnZones.every((zone) => this.isSafe({ temperature: zone.target }));
+    const targetsSafe = this.kilnZones.every((zone) => zone.target >= zone.safeMin && zone.target <= zone.safeMax);
 
     if (engine === "intro") {
       this.objectives[0].completed = enoughMatches;
@@ -356,7 +422,7 @@ window.SiloGame.CampaignPhase = class CampaignPhase {
     } else if (engine === "auger") {
       this.objectives[0].completed = enoughMatches;
       this.objectives[1].completed = this.collisionCount <= 4;
-      this.objectives[2].completed = this.coreStability > 0 && safeTime;
+      this.objectives[2].completed = noBlockages && this.coreStability > 0 && safeTime;
     } else if (engine === "blockage") {
       this.objectives[0].completed = noBlockages;
       this.objectives[1].completed = noBlockages && safeTime;
@@ -405,9 +471,10 @@ window.SiloGame.CampaignPhase = class CampaignPhase {
     if (engine === "dualSilo") return this.matches >= this.config.matches && this.siloActive.every(Boolean) && this.temperatureHold >= this.config.safeSeconds;
     if (engine === "sequence" || engine === "master") return this.sequenceCount >= this.config.sequenceCount && this.coreStability > 0 && this.temperatureHold >= 5;
     if (engine === "distribution") return this.distributionHold >= this.config.safeSeconds;
-    if (engine === "auger") return this.matches >= this.config.matches && this.collisionCount <= 4 && this.coreStability > 0 && this.temperatureHold >= this.config.safeSeconds;
-    if (engine === "zones" || engine === "pressure") return this.kilnActive && this.kilnZones.every((zone) => zone.safeSeconds >= this.config.safeSeconds) && this.coreStabilities.every((stability) => stability >= (this.config.coreFloor || 0));
-    if (engine === "rapid") return this.matches >= this.config.matches && this.temperatureHold >= this.config.safeSeconds;
+    if (engine === "auger") return this.matches >= this.config.matches && this.collisionCount <= this.config.collisionLimit && this.blockageStatus.every((blocked) => !blocked) && this.coreStability > 0 && this.temperatureHold >= this.config.safeSeconds;
+    if (engine === "zones") return this.kilnZones.every((zone) => zone.active && zone.safeSeconds >= this.config.safeSeconds) && this.coreStability > 0;
+    if (engine === "pressure") return this.kilnActive && this.kilnZones.every((zone) => zone.safeSeconds >= this.config.safeSeconds) && this.coreStabilities.every((stability) => stability >= (this.config.coreFloor || 0));
+    if (engine === "rapid") return this.matches >= this.config.matches && this.temperatureHold >= this.config.safeSeconds && this.coreStability > 0;
     if (engine === "coreGuard") return this.temperatureHold >= this.config.safeSeconds && this.coreStability >= this.config.coreFloor;
     if (engine === "conveyors") return this.conveyorHold >= this.config.safeSeconds && this.kilnActive && this.temperatureHold >= this.config.safeSeconds;
     if (engine === "hoppers") return this.matches >= this.config.matches && this.collisionCount <= this.config.collisionLimit;
@@ -421,6 +488,11 @@ window.SiloGame.CampaignPhase = class CampaignPhase {
 
   getInstructionText(active) {
     if (!active) return `Level ${this.config.level} // Phase ${this.phaseNumber}: ${this.config.title}.`;
+    if (this.config.engine === "auger" && this.blockageStatus.some(Boolean)) {
+      return this.nearPanel
+        ? "AUGER BLOCKAGE WARNING! Press [E] at the control panel to reset simulated flow."
+        : "AUGER BLOCKAGE WARNING! Reach the control panel to reset simulated flow.";
+    }
     if (this.nearPanel || this.nearKiln) return "Press [E] to operate the control panel.";
     return `Level ${this.config.level} // Phase ${this.phaseNumber}: ${this.config.title}. Reach the control panel.`;
   }
@@ -431,7 +503,14 @@ window.SiloGame.CampaignPhase = class CampaignPhase {
 
   render(ctx, player) {
     const palette = ["#15212b", "#18272b", "#201f29", "#292019", "#1a1b29"];
-    const base = palette[this.config.level - 1];
+    const phasePalettes = {
+      6: "#17243a",
+      7: "#1a2b27",
+      8: "#2b211b",
+      9: "#29202d",
+      10: "#142238"
+    };
+    const base = phasePalettes[this.phaseNumber] || palette[this.config.level - 1];
     ctx.fillStyle = base;
     ctx.fillRect(0, 0, 960, 540);
     ctx.fillStyle = "#26363b";
@@ -527,6 +606,7 @@ window.SiloGame.CampaignPhase = class CampaignPhase {
   }
 
   drawKiln(ctx) {
+    const unit = this.config.temperatureUnit ? "" : "°";
     ctx.fillStyle = "#37464b";
     ctx.fillRect(435, 354, 150, 112);
     ctx.fillStyle = this.kilnActive ? "#d96a31" : "#121a1e";
@@ -543,7 +623,7 @@ window.SiloGame.CampaignPhase = class CampaignPhase {
     ctx.fillStyle = "#f8cd69";
     ctx.font = "bold 10px Consolas, monospace";
     ctx.textAlign = "center";
-    ctx.fillText(`ZONE ${this.activeZone + 1}: ${Math.round(this.temperature)}°`, 510, 375);
+    ctx.fillText(`ZONE ${this.activeZone + 1}: ${Math.round(this.temperature)}${unit}`, 510, 375);
     ctx.textAlign = "left";
     this.kilnZones.forEach((zone, i) => {
       ctx.fillStyle = this.isSafe(zone) ? "#49db82" : "#f37450";
@@ -564,6 +644,19 @@ window.SiloGame.CampaignPhase = class CampaignPhase {
       const colors = { blue: "#38bdf8", green: "#4ade80", yellow: "#facc15", orange: "#fb923c", red: "#f87171" };
       ctx.fillStyle = colors[color];
       ctx.fillRect(650 + index * 12, 360, 9, 9);
+      if (this.config.engine === "sequence" &&
+        (this.sequenceLit.includes(color) || (this.sequenceCompleteFlash > 0 && this.lastCompletedSequence.includes(color)))) {
+        ctx.fillStyle = "#4ade80";
+        ctx.fillRect(651 + index * 12, 371, 7, 3);
+      }
+      if (this.config.engine === "rapid" && this.targetColor === color) {
+        ctx.save();
+        ctx.globalAlpha = 0.45 + Math.sin(this.elapsedTime * 12) * 0.25;
+        ctx.strokeStyle = colors[color];
+        ctx.lineWidth = 2;
+        ctx.strokeRect(648 + index * 12, 358, 13, 13);
+        ctx.restore();
+      }
     });
     if (["dualSilo", "combined", "ultimate"].includes(this.config.engine)) {
       this.siloActive.forEach((active, index) => {
@@ -651,6 +744,17 @@ window.SiloGame.CampaignPhase = class CampaignPhase {
       ctx.font = "bold 8px Consolas, monospace";
       ctx.fillText("!", 368 + index * 54, 302);
     });
+    if (this.config.engine === "auger" && this.blockageStatus.some(Boolean)) {
+      ctx.fillStyle = "#571e1d";
+      ctx.fillRect(350, 268, 260, 20);
+      ctx.strokeStyle = "#ff6559";
+      ctx.strokeRect(350, 268, 260, 20);
+      ctx.fillStyle = "#ffb3a8";
+      ctx.font = "bold 11px Consolas, monospace";
+      ctx.textAlign = "center";
+      ctx.fillText("AUGER BLOCKAGE WARNING!", 480, 282);
+      ctx.textAlign = "left";
+    }
   }
 
   drawPlayer(ctx, player) {

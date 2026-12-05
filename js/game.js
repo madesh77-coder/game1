@@ -47,10 +47,12 @@ window.SiloGame.Game = class Game {
         this.ui.showLevels(true, this.unlockedPhase, this.currentPhase);
       },
       onAdjustChute: (value) => this.adjustChute(value),
+      onSetChuteSupply: (value) => this.setChuteSupply(value),
       onAdjustConveyor: (value) => this.adjustConveyor(value),
       onToggleSilo: (index) => this.toggleSilo(index),
       onClearBlockage: (index) => this.clearBlockage(index),
       onSelectZone: (index) => this.selectZone(index),
+      onToggleZone: (index) => this.toggleZone(index),
       onPlayAgain: () => this.playAgain(),
       onStartFromMenu: () => this.startFromMenu(),
       onTogglePause: () => this.togglePause(),
@@ -165,7 +167,8 @@ window.SiloGame.Game = class Game {
   bindInput() {
     window.addEventListener("keydown", (event) => {
       const key = event.key.toLowerCase();
-      if (["arrowup", "arrowdown", "arrowleft", "arrowright", " "].includes(key)) event.preventDefault();
+      const chuteSlider = event.target instanceof HTMLInputElement && event.target.dataset.action === "chute-slider";
+      if (!chuteSlider && ["arrowup", "arrowdown", "arrowleft", "arrowright", " "].includes(key)) event.preventDefault();
       if (event.repeat) return;
 
       if (key === "r") {
@@ -183,8 +186,14 @@ window.SiloGame.Game = class Game {
       }
       if (this.paused || this.completed || this.failed) return;
       if (this.controlOpen) {
+        if (chuteSlider) return;
         if (key === "e") {
           this.closeControl();
+          return;
+        }
+        if (this.campaign && this.campaign.config.engine === "distribution" &&
+          ["arrowleft", "a", "arrowright", "d"].includes(key)) {
+          this.adjustChute(["arrowleft", "a"].includes(key) ? "left:-5" : "left:5");
           return;
         }
         if (key === "1" || key === "2" || key === "3" || key === "4" || key === "5") {
@@ -379,6 +388,8 @@ window.SiloGame.Game = class Game {
       this.ui.showControl(false);
       document.getElementById("failure-reason").textContent = this.level.timeRemaining <= 0
         ? "The training timer reached zero."
+        : this.campaign && this.campaign.config.engine === "rapid" && this.campaign.attempts <= 0
+          ? "All rapid pyrometer attempts were used."
         : this.campaign && this.campaign.collisionCount > (this.campaign.config.collisionLimit || Infinity)
           ? "Too many auger collisions. Return to the safe operating zone."
           : "Core stability reached zero after an unsafe temperature.";
@@ -419,6 +430,12 @@ window.SiloGame.Game = class Game {
     this.refreshUI();
   }
 
+  setChuteSupply(value) {
+    if (!this.campaign || this.campaign.config.engine !== "distribution") return;
+    this.campaign.setChuteSupply(value);
+    this.refreshUI();
+  }
+
   adjustConveyor(value) {
     if (!this.campaign) return;
     const [index, amount] = value.split(":");
@@ -443,6 +460,12 @@ window.SiloGame.Game = class Game {
     this.campaign.activeZone = index;
     this.campaign.targetTemperature = this.campaign.kilnZones[index].target;
     this.campaign.temperature = this.campaign.kilnZones[index].temperature;
+    this.refreshUI();
+  }
+
+  toggleZone(index) {
+    if (!this.campaign) return;
+    this.campaign.toggleZone(index);
     this.refreshUI();
   }
 
