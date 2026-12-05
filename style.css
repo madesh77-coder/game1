@@ -849,6 +849,14 @@ kbd {
   border-left-color: #facc15;
 }
 
+.target-card[data-color="orange"] {
+  border-left-color: #fb923c;
+}
+
+.target-card[data-color="red"] {
+  border-left-color: #f87171;
+}
+
 .target-card strong {
   color: #7dd3fc;
   font: 700 1.15rem var(--font-mono);
@@ -860,6 +868,14 @@ kbd {
 
 .target-card[data-color="yellow"] strong {
   color: #facc15;
+}
+
+.target-card[data-color="orange"] strong {
+  color: #fb923c;
+}
+
+.target-card[data-color="red"] strong {
+  color: #f87171;
 }
 
 .control-feedback {
@@ -1375,6 +1391,35 @@ button:disabled {
   background: rgba(127, 29, 29, 0.3);
   font: 700 0.76rem var(--font-mono);
   text-align: center;
+}
+
+.flow-meter {
+  height: 9px;
+  overflow: hidden;
+  border: 1px solid #53616b;
+  border-radius: 6px;
+  background: #10191d;
+}
+
+.flow-meter > div {
+  width: 0;
+  height: 100%;
+  background: linear-gradient(90deg, #f87171, #facc15 55%, #4ade80);
+  transition: width 0.2s ease;
+}
+
+.flow-meter > div.critical {
+  background: #f87171;
+}
+
+[data-flow-status].safe {
+  color: #4ade80;
+  font-weight: 700;
+}
+
+[data-flow-status].warning {
+  color: #f87171;
+  font-weight: 700;
 }
 
 .campaign-rapid-metrics {

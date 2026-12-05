@@ -72,9 +72,62 @@ window.SiloGame.PHASE_CONFIGS = {
     blockageLimit: 100,
     taskBonus: 400
   },
-  15: { level: 4, title: "Dual Output Challenge", difficulty: "Hard", timer: 180, engine: "dualOutput", matches: 4, safeSeconds: 10, zoneCount: 2, hopperCount: 1 },
-  16: { level: 4, title: "Combined Industrial Control", difficulty: "Expert", timer: 210, engine: "combined", matches: 5, safeSeconds: 12, zoneCount: 2, hopperCount: 2, blockageCount: 2 },
-  17: { level: 5, title: "Master Pyrometer", difficulty: "Expert", timer: 210, engine: "master", sequenceCount: 3, sequenceLength: 4 },
+  15: {
+    level: 4,
+    title: "Dual Output Challenge",
+    difficulty: "Hard",
+    timer: 180,
+    engine: "supplyTasks",
+    balanceTargets: [50, 40, 60, 35, 65],
+    taskBonus: 400,
+    fluctuationInterval: 15,
+    blockageLimit: 100,
+    safeSeconds: 3
+  },
+  16: {
+    level: 4,
+    title: "Combined Industrial Control",
+    difficulty: "Expert",
+    timer: 210,
+    engine: "combinedControl",
+    matches: 3,
+    hopperTaskCount: 2,
+    hopperCount: 2,
+    zoneCount: 3,
+    zoneRanges: [
+      { min: 100, max: 120, target: 110 },
+      { min: 140, max: 160, target: 150 },
+      { min: 180, max: 200, target: 190 }
+    ],
+    safeSeconds: 5,
+    taskBonus: 500,
+    blockageLimit: 100
+  },
+  17: {
+    level: 5,
+    title: "Master Pyrometer",
+    difficulty: "Master",
+    timer: 240,
+    engine: "master",
+    matches: 6,
+    sequenceCount: 3,
+    sequenceLength: 3,
+    colorPoints: 100,
+    matchBonus: 300,
+    zoneCount: 3,
+    zoneRanges: [
+      { min: 100, max: 120, target: 110 },
+      { min: 140, max: 160, target: 150 },
+      { min: 180, max: 200, target: 190 }
+    ],
+    safeSeconds: 10,
+    coreFloor: 50,
+    fluctuationInterval: 24,
+    fluctuationRepeat: 20,
+    fluctuationMagnitude: 8,
+    taskBonus: 500,
+    blockageLimit: 100
+  },
   18: { level: 5, title: "High-Pressure Kiln Control", difficulty: "Expert", timer: 210, engine: "pressure", zoneCount: 3, safeSeconds: 20, coreFloor: 60 },
   19: { level: 5, title: "Dual Chute Emergency", difficulty: "Expert", timer: 210, engine: "emergency", matches: 5, safeSeconds: 12, targetInterval: 6, hopperCount: 2 },
   20: { level: 5, title: "Ultimate Factory Challenge", difficulty: "Master", timer: 240, engine: "ultimate", matches: 6, safeSeconds: 15, zoneCount: 3, hopperCount: 2, blockageCount: 2 }
@@ -114,6 +167,7 @@ window.SiloGame.CampaignPhase = class CampaignPhase {
     this.targetColors = [];
     this.sequenceIndex = 0;
     this.sequenceCount = 0;
+    this.masterMatchCount = 0;
     this.targetTimer = 0;
     this.targetInterval = config.targetInterval || 0;
     this.attempts = config.attempts || 0;
@@ -149,19 +203,38 @@ window.SiloGame.CampaignPhase = class CampaignPhase {
     this.siloActive = [false, false];
     this.leftChuteSupply = this.siloSupply[0];
     this.rightChuteSupply = this.siloSupply[1];
+    this.chuteOverload = [0, 0];
+    this.collectionCounters = [0, 0];
+    this.balanceTaskIndex = 0;
+    this.balanceTargets = config.balanceTargets ? [...config.balanceTargets] : [];
+    this.balanceTargetSupply = this.balanceTargets[0] || 50;
+    this.balanceHold = 0;
+    this.balanceSafeBonusAwarded = false;
+    this.temperatureBonusAwarded = false;
+    this.masterColorBonusAwarded = false;
+    this.hopperBonusAwarded = false;
+    this.outputStableHold = 0;
+    this.outputFluctuationTimer = 0;
+    this.outputBonusAwarded = false;
+    this.temperatureTaskComplete = false;
+    this.balanceTaskComplete = false;
+    this.overloadMeter = 0;
     this.conveyorSpeed = config.engine === "conveyorSync" ? [25, 25] : [50, 50];
     this.conveyorActive = false;
     this.syncTaskIndex = 0;
     this.syncTargetSpeed = config.conveyorTargets ? config.conveyorTargets[0] : 50;
     this.conveyorProgress = 0;
+    this.conveyorStatus = "Conveyor stopped. Start it when all kiln zones are safe.";
     this.safeTemperatureBonusAwarded = false;
     this.hopperTaskIndex = 0;
-    this.hopperRoutePlan = config.engine === "hoppers"
+    this.hopperRoutePlan = ["hoppers", "combinedControl"].includes(config.engine)
       ? [
           { hopper: 0, destination: "left" },
           { hopper: 1, destination: "right" },
-          { hopper: 0, destination: "right" },
-          { hopper: 1, destination: "left" }
+          ...(config.engine === "hoppers" ? [
+            { hopper: 0, destination: "right" },
+            { hopper: 1, destination: "left" }
+          ] : [])
         ]
       : [];
     this.blockageMeter = 0;
@@ -194,6 +267,7 @@ window.SiloGame.CampaignPhase = class CampaignPhase {
     this.warningFlash = 0;
     this.objectives = this.makeObjectives();
     if (this.config.engine === "sequence" || this.config.engine === "master") this.newSequence();
+    if (this.config.engine === "blockage") this.startRecoveryEvent();
   }
 
   randomColor() {
@@ -221,9 +295,13 @@ window.SiloGame.CampaignPhase = class CampaignPhase {
       conveyorSync: ["Synchronize conveyor speed for all three production zones.", "Keep all kiln zones in their safe ranges.", "Keep the fragile core above 50%."],
       hoppers: ["Route four moving-hopper tasks to the indicated bays.", "Match four target filament colors.", "Keep simulated grain flow in the green zone."],
       blockage: ["Identify and resolve five virtual blockage warnings.", "Restore both simulated channels to green flow.", "Keep the virtual blockage meter below 100%."],
+      supplyTasks: ["Balance both output chutes within the displayed target ranges.", "Complete five changing supply-balancing tasks.", "Keep both overload meters below 100%."],
+      combinedControl: ["Match three filament targets.", "Hold all three kiln zones safe for 5 seconds.", "Route two simulated hopper tasks correctly.", "Balance both output chutes.", "Keep core stability above 50%."],
+      master: this.phaseNumber === 17
+        ? ["Complete six filament matches in three increasingly long sequences.", "Hold all three kiln zones safe together for 10 seconds.", "Balance both output chutes and keep core stability above 50%."]
+        : ["Complete three master four-color patterns.", "Protect every fragile core.", "Maintain safe temperature stability."],
       dualOutput: ["Complete four filament matches.", "Balance both output chutes for 10 seconds.", "Keep both systems stable."],
       combined: ["Complete five color matches.", "Regulate both kiln zones and protect the core.", "Clear blockages and balance both chutes."],
-      master: ["Complete three master four-color patterns.", "Protect every fragile core.", "Maintain safe temperature stability."],
       pressure: ["Regulate three independent high-pressure zones.", "Hold all zones safe for 20 seconds.", "Keep every core above 60%."],
       emergency: ["Complete five rapid filament matches.", "Balance both chutes and avoid moving augers.", "Respond to all emergency warnings."],
       ultimate: ["Activate both silo systems and clear blockages.", "Complete six master pyrometer matches.", "Stabilize three kilns, cores and both output chutes."]
@@ -233,7 +311,10 @@ window.SiloGame.CampaignPhase = class CampaignPhase {
   }
 
   newSequence() {
-    this.targetColors = Array.from({ length: this.config.sequenceLength }, () => this.randomColor());
+    const sequenceLength = this.phaseNumber === 17
+      ? Math.min(this.config.sequenceLength, this.sequenceCount + 1)
+      : this.config.sequenceLength;
+    this.targetColors = Array.from({ length: sequenceLength }, () => this.randomColor());
     this.sequenceIndex = 0;
     this.sequenceLit = [];
   }
@@ -246,7 +327,8 @@ window.SiloGame.CampaignPhase = class CampaignPhase {
   confirmColor() {
     const engine = this.config.engine;
     if (engine === "sequence" || engine === "master") return this.confirmSequenceColor();
-    if ((engine === "coreGuard" || engine === "hoppers") && this.matches >= this.config.matches) return "locked";
+    if (["coreGuard", "hoppers", "combinedControl"].includes(engine) && this.matches >= this.config.matches) return "locked";
+    if (engine === "master" && this.phaseNumber === 17 && this.masterMatchCount >= this.config.matches) return "locked";
     const correct = this.selectedColor === this.targetColor;
     if (correct) {
       this.correctInputs += 1;
@@ -264,6 +346,7 @@ window.SiloGame.CampaignPhase = class CampaignPhase {
       if (engine === "hoppers") {
         this.blockageMeter = Math.max(0, this.blockageMeter - 10);
         this.updateFlowStatus();
+        this.awardPhaseTaskBonus();
       }
       if (engine === "coreGuard" && this.matches === this.config.matches) {
         this.score += this.config.matchBonus;
@@ -300,23 +383,40 @@ window.SiloGame.CampaignPhase = class CampaignPhase {
   }
 
   confirmSequenceColor() {
+    if (this.phaseNumber === 17 && this.masterMatchCount >= this.config.matches) return "locked";
     if (this.selectedColor === this.targetColors[this.sequenceIndex]) {
       this.correctInputs += 1;
       this.sequenceIndex += 1;
       this.sequenceLit = this.targetColors.slice(0, this.sequenceIndex);
       this.score += this.config.colorPoints || 25;
+      if (this.phaseNumber === 17) {
+        this.masterMatchCount += 1;
+        this.matches = this.masterMatchCount;
+      }
       if (this.sequenceIndex >= this.targetColors.length) {
         this.sequenceCount += 1;
-        this.matches = this.sequenceCount;
-        this.score += this.config.sequenceBonus || 100;
+        if (this.phaseNumber !== 17) {
+          this.matches = this.sequenceCount;
+          this.score += this.config.sequenceBonus || 100;
+        }
         this.lastCompletedSequence = [...this.targetColors];
         this.sequenceCompleteFlash = 0.8;
-        this.feedback = `Pattern ${this.sequenceCount} complete!`;
-        this.newSequence();
+        if (this.phaseNumber === 17 && this.masterMatchCount >= this.config.matches) {
+          this.score += this.config.matchBonus;
+          this.masterColorBonusAwarded = true;
+          this.targetColors = [];
+          this.sequenceIndex = 0;
+          this.sequenceLit = [];
+          this.feedback = `All six master filament matches complete! +${this.config.matchBonus} bonus points.`;
+        } else {
+          this.feedback = `Pattern ${this.sequenceCount} complete!`;
+          this.newSequence();
+        }
       } else {
         this.feedback = `Correct — ${this.sequenceIndex}/${this.targetColors.length} in sequence.`;
       }
-      if (this.sequenceCount >= this.config.sequenceCount) this.objectives[1].completed = true;
+      if (this.phaseNumber === 17 && this.masterMatchCount >= this.config.matches) this.objectives[0].completed = true;
+      else if (this.sequenceCount >= this.config.sequenceCount) this.objectives[1].completed = true;
       return "correct";
     }
     this.score -= 20;
@@ -340,6 +440,106 @@ window.SiloGame.CampaignPhase = class CampaignPhase {
     this.siloSupply[1 - index] = 100 - next;
     this.leftChuteSupply = this.siloSupply[0];
     this.rightChuteSupply = this.siloSupply[1];
+  }
+
+  confirmSupplyBalance() {
+    if (this.config.engine !== "supplyTasks" || this.balanceTaskIndex >= this.balanceTargets.length) return;
+    const target = this.balanceTargets[this.balanceTaskIndex];
+    if (Math.abs(this.leftChuteSupply - target) > 5 || Math.abs(this.rightChuteSupply - (100 - target)) > 5) {
+      this.score -= 30;
+      this.feedback = `Balance missed. Keep Chute A near ${target}% and Chute B near ${100 - target}%.`;
+      this.warningFlash = 0.6;
+      return;
+    }
+
+    this.balanceTaskIndex += 1;
+    this.score += 100;
+    this.balanceHold = 0;
+    if (this.balanceTaskIndex >= this.balanceTargets.length) {
+      this.score += this.config.taskBonus;
+      this.completionBonusAwarded = true;
+      this.feedback = `All five supply tasks complete! +${this.config.taskBonus} bonus points.`;
+    } else {
+      this.balanceTargetSupply = this.balanceTargets[this.balanceTaskIndex];
+      this.feedback = `Balance task ${this.balanceTaskIndex} complete. New target: ${this.balanceTargetSupply}% / ${100 - this.balanceTargetSupply}%.`;
+    }
+  }
+
+  isSupplyBalanced() {
+    if (this.config.engine === "supplyTasks") {
+      const target = this.balanceTargets[Math.min(this.balanceTaskIndex, this.balanceTargets.length - 1)];
+      return Math.abs(this.leftChuteSupply - target) <= 5 &&
+        Math.abs(this.rightChuteSupply - (100 - target)) <= 5;
+    }
+    return this.leftChuteSupply >= 35 && this.leftChuteSupply <= 65 &&
+      this.rightChuteSupply >= 35 && this.rightChuteSupply <= 65;
+  }
+
+  updateOutputFlow(dt) {
+    const engine = this.config.engine;
+    if (!["supplyTasks", "combinedControl", "master"].includes(engine) ||
+      (engine === "master" && this.phaseNumber !== 17)) return;
+
+    if (engine === "supplyTasks") {
+      this.fluctuationTimer += dt;
+      if (this.fluctuationTimer >= this.config.fluctuationInterval) {
+        this.fluctuationTimer = 0;
+        const change = Math.random() < 0.5 ? -5 : 5;
+        this.setChuteSupply(this.leftChuteSupply + change);
+        this.warningFlash = 0.6;
+        this.feedback = "Supply fluctuation detected. Rebalance both output chutes.";
+      }
+    } else if (engine === "master") {
+      this.outputFluctuationTimer += dt;
+      if (this.outputFluctuationTimer >= 18) {
+        this.outputFluctuationTimer = 0;
+        const change = Math.random() < 0.5 ? -5 : 5;
+        this.setChuteSupply(this.leftChuteSupply + change);
+        this.warningFlash = 0.6;
+        this.feedback = "Output fluctuation detected. Rebalance both monitored chutes.";
+      }
+    }
+
+    const balanced = this.isSupplyBalanced();
+    this.outputBalanced = balanced;
+    this.collectionCounters[0] += dt * this.leftChuteSupply / 25;
+    this.collectionCounters[1] += dt * this.rightChuteSupply / 25;
+
+    this.chuteOverload = this.siloSupply.map((supply, index) => {
+      const outsideTarget = engine === "supplyTasks"
+        ? !balanced
+        : supply < 35 || supply > 65;
+      const critical = supply < 25 || supply > 75;
+      const rate = critical ? 5 : outsideTarget ? 2 : -4;
+      return Math.max(0, Math.min(100, this.chuteOverload[index] + rate * dt));
+    });
+
+    if (engine !== "supplyTasks") {
+      const criticallyImbalanced = this.siloSupply.some((supply) => supply < 25 || supply > 75);
+      this.overloadMeter = Math.max(0, Math.min(100, this.overloadMeter + (criticallyImbalanced ? 5 : balanced ? -4 : 2) * dt));
+      if (engine === "combinedControl") this.updateFlowStatus();
+    }
+
+    if (engine === "supplyTasks") {
+      this.balanceHold = balanced ? this.balanceHold + dt : 0;
+      if (!this.balanceSafeBonusAwarded && this.balanceHold >= this.config.safeSeconds) {
+        this.balanceSafeBonusAwarded = true;
+        this.score += 150;
+        this.feedback = "Both output indicators held in their target ranges. +150 points.";
+      }
+    } else {
+      const stageReady = engine === "combinedControl"
+        ? this.temperatureTaskComplete && this.hopperTaskIndex >= this.config.hopperTaskCount
+        : this.phaseNumber === 17 && this.masterMatchCount >= this.config.matches &&
+          this.temperatureHold >= this.config.safeSeconds;
+      this.outputStableHold = stageReady && balanced ? this.outputStableHold + dt : 0;
+      if (stageReady && !this.outputBonusAwarded && this.outputStableHold >= 3) {
+        this.outputBonusAwarded = true;
+        this.balanceTaskComplete = true;
+        this.score += 150;
+        this.feedback = "Both output channels are stable. +150 points.";
+      }
+    }
   }
 
   toggleSilo(index) {
@@ -409,12 +609,18 @@ window.SiloGame.CampaignPhase = class CampaignPhase {
   }
 
   setHopperDestination(hopper, destination) {
-    if (this.config.engine !== "hoppers" || this.hopperTaskIndex >= this.hopperRoutePlan.length) return;
+    if (!["hoppers", "combinedControl"].includes(this.config.engine) ||
+      this.hopperTaskIndex >= this.hopperRoutePlan.length) return;
+    if (this.config.engine === "combinedControl" && !this.temperatureTaskComplete) {
+      this.feedback = "Complete the safe kiln temperature task before routing the hoppers.";
+      return;
+    }
     const task = this.hopperRoutePlan[this.hopperTaskIndex];
     if (task.hopper === hopper && task.destination === destination) {
       this.hopperTaskIndex += 1;
       this.score += 100;
-      this.blockageMeter = Math.max(0, this.blockageMeter - 10);
+      if (this.config.engine === "combinedControl") this.overloadMeter = Math.max(0, this.overloadMeter - 10);
+      else this.blockageMeter = Math.max(0, this.blockageMeter - 10);
       this.updateFlowStatus();
       this.feedback = `Hopper ${String.fromCharCode(65 + hopper)} reached the ${destination.toUpperCase()} bay.`;
       this.awardPhaseTaskBonus();
@@ -422,7 +628,8 @@ window.SiloGame.CampaignPhase = class CampaignPhase {
     }
 
     this.score -= 25;
-    this.blockageMeter = Math.min(this.config.blockageLimit, this.blockageMeter + 20);
+    if (this.config.engine === "combinedControl") this.overloadMeter = Math.min(this.config.blockageLimit, this.overloadMeter + 20);
+    else this.blockageMeter = Math.min(this.config.blockageLimit, this.blockageMeter + 20);
     this.updateFlowStatus();
     this.feedback = `Incorrect route. Follow the task indicator for Hopper ${String.fromCharCode(65 + task.hopper)}.`;
     this.warningFlash = 0.6;
@@ -441,7 +648,8 @@ window.SiloGame.CampaignPhase = class CampaignPhase {
   }
 
   updateFlowStatus() {
-    this.flowStable = this.blockageMeter < 40;
+    const meter = this.config.engine === "combinedControl" ? this.overloadMeter : this.blockageMeter;
+    this.flowStable = meter < 40;
   }
 
   buildRecoveryEvents() {
@@ -613,7 +821,7 @@ window.SiloGame.CampaignPhase = class CampaignPhase {
         }
         const difference = zone.target - zone.temperature;
         zone.temperature += Math.sign(difference) * Math.min(Math.abs(difference), 12 * dt);
-        const safetyLimit = this.phaseNumber === 11 ? zone.safeMax + 20
+        const safetyLimit = [11, 12, 16, 17].includes(this.phaseNumber) ? zone.safeMax + 20
           : this.config.engine === "zones" ? 210 : 125;
         if (zone.temperature >= safetyLimit) {
           zone.temperature = safetyLimit;
@@ -657,6 +865,33 @@ window.SiloGame.CampaignPhase = class CampaignPhase {
         this.warningFlash = Math.max(this.warningFlash, 0.2);
         const drainRate = greatestDeviation <= 10 ? 1 : 3;
         this.coreStability = Math.max(0, Math.min(100, this.coreStability - drainRate * dt));
+      }
+    }
+    if (this.phaseNumber === 17) {
+      this.fluctuationTimer += dt;
+      const interval = this.fluctuationCount === 0
+        ? this.config.fluctuationInterval
+        : this.config.fluctuationRepeat;
+      if (this.fluctuationTimer >= interval) {
+        this.fluctuationTimer = 0;
+        this.fluctuationCount += 1;
+        const zone = this.kilnZones[Math.floor(Math.random() * this.kilnZones.length)];
+        zone.temperature = Math.max(70, Math.min(220, zone.temperature + (Math.random() < 0.5 ? -1 : 1) * this.config.fluctuationMagnitude));
+        zone.safeSeconds = 0;
+        this.warningFlash = 0.75;
+        this.feedback = `Master pyrometer fluctuation in Zone ${zone.name}. Restore the safe reading.`;
+      }
+    }
+
+    if (this.config.engine === "combinedControl" || this.phaseNumber === 17) {
+      const unsafeDistances = this.kilnZones.map((zone) => zone.temperature < zone.safeMin
+        ? zone.safeMin - zone.temperature
+        : zone.temperature > zone.safeMax ? zone.temperature - zone.safeMax : 0);
+      const greatestDeviation = Math.max(...unsafeDistances);
+      this.thermalWarning = greatestDeviation > 0;
+      if (this.thermalWarning) {
+        const drainRate = greatestDeviation > 10 ? 3 : 1;
+        this.coreStability = Math.max(0, this.coreStability - drainRate * dt);
       }
     }
 
@@ -722,13 +957,46 @@ window.SiloGame.CampaignPhase = class CampaignPhase {
       this.feedback = `All three kiln zones held safe. +${this.config.safeTemperatureBonus} points.`;
     }
 
+    if (this.config.engine === "combinedControl" && !this.temperatureTaskComplete &&
+      this.temperatureHold >= this.config.safeSeconds) {
+      this.temperatureTaskComplete = true;
+      this.temperatureBonusAwarded = true;
+      this.score += 150;
+      this.feedback = "All three kiln zones held safe. Temperature task complete! +150 points.";
+    }
+    if (this.phaseNumber === 17 && !this.temperatureBonusAwarded &&
+      this.temperatureHold >= this.config.safeSeconds) {
+      this.temperatureTaskComplete = true;
+      this.temperatureBonusAwarded = true;
+      this.score += 200;
+      this.feedback = "Three-zone master temperature stage complete! +200 points.";
+    }
+
     if (this.config.engine === "hoppers" || this.config.engine === "blockage") this.updateFlowStatus();
+    this.updateOutputFlow(dt);
+    if (this.config.engine === "combinedControl" && !this.completionBonusAwarded &&
+      this.matches >= this.config.matches && this.temperatureTaskComplete &&
+      this.hopperTaskIndex >= this.config.hopperTaskCount && this.balanceTaskComplete &&
+      this.coreStability > 50) {
+      this.completionBonusAwarded = true;
+      this.score += this.config.taskBonus;
+      this.feedback = `All four industrial tasks complete! +${this.config.taskBonus} bonus points.`;
+    }
+    if (this.phaseNumber === 17 && !this.completionBonusAwarded &&
+      this.masterMatchCount >= this.config.matches && this.temperatureHold >= this.config.safeSeconds &&
+      this.balanceTaskComplete && this.coreStability > this.config.coreFloor) {
+      this.completionBonusAwarded = true;
+      this.score += this.config.taskBonus;
+      this.feedback = `All three master stages complete! +${this.config.taskBonus} bonus points.`;
+    }
 
     this.updateObjectiveState();
     const completed = this.isPhaseComplete();
     const failed = this.timeRemaining <= 0 || this.coreStability <= 0 ||
       (this.config.engine === "rapid" && this.attempts <= 0) ||
       (["hoppers", "blockage"].includes(this.config.engine) && this.blockageMeter >= this.config.blockageLimit) ||
+      (this.config.engine === "supplyTasks" && this.chuteOverload.some((meter) => meter >= 100)) ||
+      (["combinedControl", "master"].includes(this.config.engine) && this.overloadMeter >= 100) ||
       this.collisionCount > (this.config.collisionLimit || Infinity);
     return { completed, failed };
   }
@@ -760,6 +1028,21 @@ window.SiloGame.CampaignPhase = class CampaignPhase {
       this.objectives[0].completed = enoughMatches;
       this.objectives[1].completed = allSilos;
       this.objectives[2].completed = safeTime;
+    } else if (engine === "supplyTasks") {
+      this.objectives[0].completed = this.isSupplyBalanced();
+      this.objectives[1].completed = this.balanceTaskIndex >= this.balanceTargets.length;
+      this.objectives[2].completed = this.chuteOverload.every((meter) => meter < 100);
+    } else if (engine === "combinedControl") {
+      this.objectives[0].completed = enoughMatches;
+      this.objectives[1].completed = this.temperatureTaskComplete;
+      this.objectives[2].completed = this.hopperTaskIndex >= this.config.hopperTaskCount;
+      this.objectives[3].completed = this.balanceTaskComplete && this.isSupplyBalanced();
+      this.objectives[4].completed = this.coreStability > 50;
+    } else if (engine === "master" && this.phaseNumber === 17) {
+      this.objectives[0].completed = this.masterMatchCount >= this.config.matches;
+      this.objectives[1].completed = this.temperatureHold >= this.config.safeSeconds;
+      this.objectives[2].completed = this.balanceTaskComplete && this.isSupplyBalanced() &&
+        this.coreStability > this.config.coreFloor;
     } else if (engine === "sequence" || engine === "master") {
       this.objectives[0].completed = engine === "master"
         ? this.sequenceCount >= this.config.sequenceCount
@@ -786,9 +1069,7 @@ window.SiloGame.CampaignPhase = class CampaignPhase {
       this.objectives[0].completed = enoughMatches;
       this.objectives[1].completed = this.collisionCount <= 4;
       this.objectives[2].completed = noBlockages && this.coreStability > 0 && safeTime;
-    } else if (engine === "blockage") {
-      this.objectives[0].completed = noBlockages;
-      this.objectives[1].completed = noBlockages && safeTime;
+
     } else if (engine === "conveyorSync") {
       this.objectives[0].completed = this.syncTaskIndex >= this.config.conveyorTaskCount;
       this.objectives[1].completed = this.kilnActive && this.kilnZones.every((zone) => this.isSafe(zone));
@@ -840,6 +1121,22 @@ window.SiloGame.CampaignPhase = class CampaignPhase {
 
   isPhaseComplete() {
     const engine = this.config.engine;
+    if (engine === "supplyTasks") {
+      return this.balanceTaskIndex >= this.balanceTargets.length &&
+        this.isSupplyBalanced() && this.chuteOverload.every((meter) => meter < this.config.blockageLimit);
+    }
+    if (engine === "combinedControl") {
+      return this.matches >= this.config.matches && this.temperatureTaskComplete &&
+        this.hopperTaskIndex >= this.config.hopperTaskCount && this.balanceTaskComplete &&
+        this.isSupplyBalanced() && this.coreStability > 50 && this.overloadMeter < this.config.blockageLimit;
+    }
+    if (engine === "master" && this.phaseNumber === 17) {
+      return this.masterMatchCount >= this.config.matches &&
+        this.temperatureHold >= this.config.safeSeconds &&
+        this.kilnZones.every((zone) => zone.safeSeconds >= this.config.safeSeconds) &&
+        this.balanceTaskComplete && this.isSupplyBalanced() &&
+        this.coreStability > this.config.coreFloor && this.overloadMeter < this.config.blockageLimit;
+    }
     if (engine === "intro") return this.matches >= (this.config.matches || 3) &&
       this.temperatureHold >= (this.config.safeSeconds || 5) &&
       this.coreStability >= (this.config.coreFloor || 0);
@@ -878,6 +1175,11 @@ window.SiloGame.CampaignPhase = class CampaignPhase {
 
   getInstructionText(active) {
     if (!active) return `Level ${this.config.level} // Phase ${this.phaseNumber}: ${this.config.title}.`;
+    if (this.config.engine === "conveyorSync" && this.conveyorActive) return this.conveyorStatus;
+    if (this.config.engine === "hoppers" && !this.flowStable) return "FLOW WARNING: Select the indicated hopper route and color to restore simulated flow.";
+    if (this.config.engine === "blockage" && this.recoveryWarningActive) {
+      return `VIRTUAL ${this.recoveryEvents[this.recoveryEventIndex].type}: respond within ${Math.ceil(this.recoveryResponseTimer)} seconds.`;
+    }
     if (this.phaseNumber === 11 && this.thermalWarning) {
       const unsafeZones = this.kilnZones.filter((zone) => !this.isSafe(zone)).map((zone) => zone.name);
       return `CORE WARNING: Zone${unsafeZones.length > 1 ? "s" : ""} ${unsafeZones.join(", ")} outside safe band. Stabilize the kiln.`;
@@ -902,7 +1204,10 @@ window.SiloGame.CampaignPhase = class CampaignPhase {
       7: "#1a2b27",
       8: "#2b211b",
       9: "#29202d",
-      10: "#142238"
+      10: "#142238",
+      12: "#172b39",
+      13: "#252319",
+      14: "#301b20"
     };
     const base = phasePalettes[this.phaseNumber] || palette[this.config.level - 1];
     ctx.fillStyle = base;
@@ -979,7 +1284,7 @@ window.SiloGame.CampaignPhase = class CampaignPhase {
   }
 
   drawConveyors(ctx) {
-    const count = this.config.engine === "conveyors" || this.config.engine === "combined" || this.config.engine === "ultimate" ? 2 : 1;
+    const count = ["conveyors", "conveyorSync", "combined", "ultimate"].includes(this.config.engine) ? 2 : 1;
     for (let i = 0; i < count; i++) {
       const x = 120 + i * 340;
       const y = 410 - i * 35;
@@ -988,11 +1293,13 @@ window.SiloGame.CampaignPhase = class CampaignPhase {
       ctx.fillStyle = "#879191";
       ctx.fillRect(x + 4, y + 3, 272, 12);
       const speed = this.conveyorSpeed[i] || 50;
-      const offset = Math.floor(this.elapsedTime * (8 + speed / 4)) % 20;
+      const beltRunning = this.config.engine !== "conveyorSync" || this.conveyorActive;
+      const offset = beltRunning ? Math.floor(this.elapsedTime * (8 + speed / 4)) % 20 : 0;
       ctx.fillStyle = "#29373b";
       for (let sx = x + offset; sx < x + 280; sx += 20) ctx.fillRect(sx, y + 4, 5, 10);
       for (let g = 0; g < 9; g++) {
-        const gx = x + 20 + ((g * 28 + this.elapsedTime * (4 + speed / 10)) % 250);
+        const grainOffset = beltRunning ? this.elapsedTime * (4 + speed / 10) : 0;
+        const gx = x + 20 + ((g * 28 + grainOffset) % 250);
         ctx.fillStyle = "#e7b23e";
         ctx.fillRect(gx, y - 5, 8, 5);
       }
@@ -1017,7 +1324,7 @@ window.SiloGame.CampaignPhase = class CampaignPhase {
     ctx.fillStyle = "#f8cd69";
     ctx.font = "bold 10px Consolas, monospace";
     ctx.textAlign = "center";
-    ctx.fillText(`ZONE ${this.activeZone + 1}: ${Math.round(this.temperature)}${unit}`, 510, 375);
+    ctx.fillText(`ZONE ${this.kilnZones[this.activeZone].name}: ${Math.round(this.temperature)}${unit}`, 510, 375);
     ctx.textAlign = "left";
     this.kilnZones.forEach((zone, i) => {
       ctx.fillStyle = this.isSafe(zone) ? "#49db82" : "#f37450";
@@ -1095,16 +1402,20 @@ window.SiloGame.CampaignPhase = class CampaignPhase {
 
   drawCore(ctx) {
     const color = this.coreStability < 40 ? "#ff6559" : "#f4bd52";
+    const coreX = this.config.engine === "conveyorSync"
+      ? 145 + Math.round(620 * this.conveyorProgress / 100)
+      : 295;
+    const coreY = this.config.engine === "conveyorSync" ? 382 : 391;
     ctx.fillStyle = "#202d32";
-    ctx.fillRect(295, 391, 48, 48);
+    ctx.fillRect(coreX, coreY, 48, 48);
     ctx.fillStyle = color;
-    ctx.fillRect(305, 401, 28, 28);
+    ctx.fillRect(coreX + 10, coreY + 10, 28, 28);
     ctx.fillStyle = "#fff3c9";
-    ctx.fillRect(313, 408, 9, 9);
+    ctx.fillRect(coreX + 18, coreY + 17, 9, 9);
     ctx.fillStyle = "#e6dec5";
     ctx.font = "bold 9px Consolas, monospace";
     ctx.textAlign = "center";
-    ctx.fillText(`CORE ${Math.round(this.coreStability)}%`, 319, 453);
+    ctx.fillText(`CORE ${Math.round(this.coreStability)}%`, coreX + 24, coreY + 62);
     ctx.textAlign = "left";
   }
 
@@ -1118,7 +1429,13 @@ window.SiloGame.CampaignPhase = class CampaignPhase {
       ctx.fillRect(hopper.x + 10, hopper.y + 17, hopper.width - 20, 5);
       ctx.fillStyle = "#f7e1a1";
       ctx.font = "bold 8px Consolas, monospace";
-      ctx.fillText(`AUGER ${index + 1}`, hopper.x - 3, hopper.y - 5);
+      ctx.fillText(this.config.engine === "hoppers" ? `HOPPER ${String.fromCharCode(65 + index)}` : `AUGER ${index + 1}`, hopper.x - 3, hopper.y - 5);
+      if (this.config.engine === "hoppers") {
+        ctx.fillStyle = "#879191";
+        ctx.fillRect(260, hopper.y + 31, 530, 3);
+        ctx.fillStyle = "#f1c15c";
+        ctx.fillRect(hopper.x + 20, hopper.y + 29, 8, 7);
+      }
     });
   }
 
@@ -1138,6 +1455,22 @@ window.SiloGame.CampaignPhase = class CampaignPhase {
       ctx.font = "bold 8px Consolas, monospace";
       ctx.fillText("!", 368 + index * 54, 302);
     });
+    if (this.config.engine === "blockage") {
+      const event = this.recoveryEvents[this.recoveryEventIndex];
+      [0, 1].forEach((channel) => {
+        const warning = this.recoveryWarningActive && event.channels.includes(channel);
+        const caution = this.recoveryWarningActive && event.cautionChannel === channel;
+        const x = channel === 0 ? 394 : 548;
+        ctx.fillStyle = "#10191d";
+        ctx.fillRect(x, 302, 108, 36);
+        ctx.strokeStyle = warning ? "#f45145" : caution ? "#f2b84b" : "#49d78b";
+        ctx.strokeRect(x, 302, 108, 36);
+        ctx.fillStyle = warning ? "#f45145" : caution ? "#f2b84b" : "#49d78b";
+        ctx.font = "bold 9px Consolas, monospace";
+        ctx.fillText(`CHANNEL ${String.fromCharCode(65 + channel)}`, x + 7, 315);
+        ctx.fillText(warning ? event.type : caution ? "CAUTION" : "FLOW GREEN", x + 7, 329);
+      });
+    }
     if (this.config.engine === "auger" && this.blockageStatus.some(Boolean)) {
       ctx.fillStyle = "#571e1d";
       ctx.fillRect(350, 268, 260, 20);

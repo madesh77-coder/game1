@@ -48,7 +48,13 @@ window.SiloGame.Game = class Game {
       },
       onAdjustChute: (value) => this.adjustChute(value),
       onSetChuteSupply: (value) => this.setChuteSupply(value),
+      onConfirmSupplyBalance: () => this.confirmSupplyBalance(),
       onAdjustConveyor: (value) => this.adjustConveyor(value),
+      onToggleConveyor: () => this.toggleConveyor(),
+      onSyncConveyor: () => this.synchronizeConveyor(),
+      onSetHopperDestination: (value) => this.setHopperDestination(value),
+      onSelectRecoveryChannel: (index) => this.selectRecoveryChannel(index),
+      onApplyRecovery: (action) => this.applyRecovery(action),
       onToggleSilo: (index) => this.toggleSilo(index),
       onClearBlockage: (index) => this.clearBlockage(index),
       onSelectZone: (index) => this.selectZone(index),
@@ -102,6 +108,23 @@ window.SiloGame.Game = class Game {
     this.campaign = phaseNumber === 1 ? null : new window.SiloGame.CampaignPhase(phaseNumber);
     this.level = this.campaign || new window.SiloGame.Phase1Level();
     this.player = { ...this.level.playerStart, width: 32, height: 52, moving: false };
+    const phaseBriefs = {
+      12: ["PHASE 12: Adjust the kiln zones, start the belt, and synchronize at each marked speed."],
+      13: ["PHASE 13: Watch both moving hoppers, choose the indicated bay, and match each filament."],
+      14: ["PHASE 14: Identify each virtual channel alert, then apply its matching recovery."],
+      15: ["PHASE 15: Balance Chutes A and B to each changing target. Watch for supply fluctuations."],
+      16: [
+        "PHASE 16 // TASK 1: Match three target filament colors.",
+        "TASK 2: Bring all three kiln zones into their safe bands and hold them there.",
+        "TASK 3: Route two moving hoppers to their indicated bays.",
+        "TASK 4: Balance both output chutes and protect the core."
+      ],
+      17: [
+        "PHASE 17 // STAGE 1: Complete six filament matches in increasingly long sequences.",
+        "STAGE 2: Control all three kiln zones and hold them safe together for 10 seconds.",
+        "STAGE 3: Balance both output chutes and keep core stability above 50%."
+      ]
+    };
     this.tutorialMessages = phaseNumber === 1
       ? [
           "Welcome to the Silo-Chute Pyrometer Training Room!",
@@ -110,7 +133,7 @@ window.SiloGame.Game = class Game {
           "Now activate the kiln and maintain a safe temperature.",
           "Protect the fragile core and complete your first mission!"
         ]
-      : [`LEVEL ${this.currentLevel} // PHASE ${phaseNumber}: ${window.SiloGame.PHASE_CONFIGS[phaseNumber].title}. ${window.SiloGame.PHASE_CONFIGS[phaseNumber].difficulty} training. Use the control panel to complete every listed objective.`];
+      : phaseBriefs[phaseNumber] || [`LEVEL ${this.currentLevel} // PHASE ${phaseNumber}: ${window.SiloGame.PHASE_CONFIGS[phaseNumber].title}. ${window.SiloGame.PHASE_CONFIGS[phaseNumber].difficulty} training. Use the control panel to complete every listed objective.`];
     this.tutorialIndex = 0;
     this.tutorialComplete = false;
     this.started = false;
@@ -137,9 +160,9 @@ window.SiloGame.Game = class Game {
       this.ui.showFinal(this.totalScore, this.totalMatches, this.campaign.coreStability);
       return;
     }
-    if (this.currentPhase === 11) {
+    if (this.currentPhase >= 11 && this.currentPhase <= 17) {
       this.ui.showComplete(false);
-      this.selectPhase(12);
+      this.selectPhase(this.currentPhase + 1);
       return;
     }
     this.ui.showComplete(false);
@@ -194,6 +217,54 @@ window.SiloGame.Game = class Game {
         if (chuteSlider) return;
         if (this.currentPhase === 11) {
           if (key === "q") this.adjustTemperature(-5);
+          else if (key === "e") this.adjustTemperature(5);
+          else if (key === "arrowup" || key === "w") this.moveZoneSelection(-1);
+          else if (key === "arrowdown" || key === "s") this.moveZoneSelection(1);
+          else if (key === "arrowleft" || key === "a") this.moveColorSelection(-1);
+          else if (key === "arrowright" || key === "d") this.moveColorSelection(1);
+          else if (key === " ") this.chooseColor(this.level.selectedColor, true);
+          else if (["1", "2", "3", "4", "5"].includes(key)) {
+            this.level.selectColor(this.level.colors[Number(key) - 1]);
+            this.refreshUI();
+          }
+          return;
+        }
+        if (this.currentPhase === 12) {
+          if (key === "arrowup" || key === "w") this.moveZoneSelection(-1);
+          else if (key === "arrowdown" || key === "s") this.moveZoneSelection(1);
+          else if (key === "q") this.adjustTemperature(-5);
+          else if (key === "arrowleft" || key === "a") this.adjustConveyor("0:-5");
+          else if (key === "arrowright" || key === "d") this.adjustConveyor("0:5");
+          else if (key === " ") this.synchronizeConveyor();
+          else if (key === "enter") this.toggleConveyor();
+          return;
+        }
+        if (this.currentPhase === 14) {
+          if (key === "1" || key === "2") this.selectRecoveryChannel(Number(key) - 1);
+          else if (key === "3" || key === "4" || key === "5") {
+            this.applyRecovery(["reset", "balance", "clear"][Number(key) - 3]);
+          }
+          return;
+        }
+        if (this.currentPhase === 16 && this.campaign.temperatureTaskComplete && (key === "1" || key === "2")) {
+          const route = this.campaign.hopperRoutePlan[this.campaign.hopperTaskIndex];
+          if (route) this.setHopperDestination(`${Number(key) - 1}:${route.destination}`);
+          return;
+        }
+        if (this.currentPhase === 15) {
+          if (key === "e") this.closeControl();
+          else if (key === "arrowleft" || key === "a") this.adjustChute("left:-5");
+          else if (key === "arrowright" || key === "d") this.adjustChute("left:5");
+          else if (key === " ") this.confirmSupplyBalance();
+          return;
+        }
+        if ([16, 17].includes(this.currentPhase)) {
+          const outputUnlocked = this.currentPhase === 16
+            ? this.campaign.hopperTaskIndex >= this.campaign.config.hopperTaskCount
+            : this.campaign.temperatureTaskComplete;
+          if (outputUnlocked && ["arrowleft", "a", "arrowright", "d"].includes(key)) {
+            this.adjustChute(["arrowleft", "a"].includes(key) ? "left:-5" : "left:5");
+          } else if (key === "q") this.adjustTemperature(-5);
           else if (key === "e") this.adjustTemperature(5);
           else if (key === "arrowup" || key === "w") this.moveZoneSelection(-1);
           else if (key === "arrowdown" || key === "s") this.moveZoneSelection(1);
@@ -279,7 +350,7 @@ window.SiloGame.Game = class Game {
   }
 
   moveZoneSelection(direction) {
-    if (!this.campaign || this.currentPhase !== 11) return;
+    if (!this.campaign || ![11, 12, 16, 17].includes(this.currentPhase)) return;
     const count = this.campaign.kilnZones.length;
     this.selectZone((this.campaign.activeZone + direction + count) % count);
   }
@@ -298,12 +369,16 @@ window.SiloGame.Game = class Game {
 
   adjustTemperature(amount) {
     if (!this.controlOpen || this.paused || this.completed || this.failed) return;
+    if (this.currentPhase === 16 && this.campaign.matches < this.campaign.config.matches) return;
+    if (this.currentPhase === 17 && this.campaign.masterMatchCount < this.campaign.config.matches) return;
     this.level.adjustTarget(amount);
     this.refreshUI();
   }
 
   toggleKiln() {
     if (!this.controlOpen || this.paused || this.completed || this.failed) return;
+    if (this.currentPhase === 16 && this.campaign.matches < this.campaign.config.matches) return;
+    if (this.currentPhase === 17 && this.campaign.masterMatchCount < this.campaign.config.matches) return;
     this.level.toggleKiln();
     this.refreshUI();
   }
@@ -313,6 +388,13 @@ window.SiloGame.Game = class Game {
     this.controlOpen = true;
     if (this.currentPhase === 11 && this.campaign.feedback === "Open the control panel to begin this phase.") {
       this.campaign.feedback = "Match five colors, set all three safe bands, then activate the kiln.";
+    }
+    if ([12, 13, 14].includes(this.currentPhase) && this.campaign.feedback === "Open the control panel to begin this phase.") {
+      this.campaign.feedback = this.currentPhase === 12
+        ? "Stabilize all kiln zones, start the conveyor, then match each speed marker."
+        : this.currentPhase === 13
+          ? "Route the indicated hopper and match each target filament. Keep flow green."
+          : this.campaign.recoveryFeedback;
     }
     this.clearKeys();
     this.ui.showControl(true);
@@ -420,6 +502,15 @@ window.SiloGame.Game = class Game {
           ? "All rapid pyrometer attempts were used."
         : this.campaign && this.campaign.collisionCount > (this.campaign.config.collisionLimit || Infinity)
           ? "Too many auger collisions. Return to the safe operating zone."
+          : this.campaign && ["hoppers", "blockage"].includes(this.campaign.config.engine) &&
+            this.campaign.blockageMeter >= this.campaign.config.blockageLimit
+            ? "The virtual blockage meter reached 100%. Restart and restore flow more carefully."
+          : this.campaign && this.campaign.config.engine === "supplyTasks" &&
+            this.campaign.chuteOverload.some((meter) => meter >= this.campaign.config.blockageLimit)
+            ? "An output chute overload meter reached 100%. Restart and rebalance the supply."
+          : this.campaign && ["combinedControl", "master"].includes(this.campaign.config.engine) &&
+            this.campaign.overloadMeter >= this.campaign.config.blockageLimit
+            ? "The critical output overload meter reached 100%. Restart and stabilize both channels."
           : "Core stability reached zero after an unsafe temperature.";
       this.ui.showFailed(true);
     } else if (result.completed) {
@@ -453,13 +544,17 @@ window.SiloGame.Game = class Game {
 
   adjustChute(value) {
     if (!this.campaign) return;
+    if (this.currentPhase === 16 && this.campaign.hopperTaskIndex < this.campaign.config.hopperTaskCount) return;
+    if (this.currentPhase === 17 && !this.campaign.temperatureTaskComplete) return;
     const [side, amount] = value.split(":");
     this.campaign.adjustChute(side, Number(amount));
     this.refreshUI();
   }
 
   setChuteSupply(value) {
-    if (!this.campaign || this.campaign.config.engine !== "distribution") return;
+    if (!this.campaign || !["distribution", "supplyTasks", "combinedControl", "master"].includes(this.campaign.config.engine)) return;
+    if (this.currentPhase === 16 && this.campaign.hopperTaskIndex < this.campaign.config.hopperTaskCount) return;
+    if (this.currentPhase === 17 && !this.campaign.temperatureTaskComplete) return;
     this.campaign.setChuteSupply(value);
     this.refreshUI();
   }
@@ -468,6 +563,43 @@ window.SiloGame.Game = class Game {
     if (!this.campaign) return;
     const [index, amount] = value.split(":");
     this.campaign.setConveyor(Number(index), Number(amount));
+    this.refreshUI();
+  }
+
+  toggleConveyor() {
+    if (!this.campaign || this.currentPhase !== 12) return;
+    this.campaign.toggleConveyor();
+    this.refreshUI();
+  }
+
+  synchronizeConveyor() {
+    if (!this.campaign || this.currentPhase !== 12) return;
+    this.campaign.synchronizeConveyor();
+    this.refreshUI();
+  }
+
+  setHopperDestination(value) {
+    if (!this.campaign || ![13, 16].includes(this.currentPhase)) return;
+    const [hopper, destination] = value.split(":");
+    this.campaign.setHopperDestination(Number(hopper), destination);
+    this.refreshUI();
+  }
+
+  confirmSupplyBalance() {
+    if (!this.campaign || this.currentPhase !== 15) return;
+    this.campaign.confirmSupplyBalance();
+    this.refreshUI();
+  }
+
+  selectRecoveryChannel(index) {
+    if (!this.campaign || this.currentPhase !== 14) return;
+    this.campaign.selectRecoveryChannel(index);
+    this.refreshUI();
+  }
+
+  applyRecovery(action) {
+    if (!this.campaign || this.currentPhase !== 14) return;
+    this.campaign.applyRecovery(action);
     this.refreshUI();
   }
 
