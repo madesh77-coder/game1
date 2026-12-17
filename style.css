@@ -4,7 +4,7 @@
   --panel-border: #2c3748;
   --panel-highlight: #3a495f;
   --text-main: #e6edf5;
-  --text-muted: #93a3b8;
+  --text-muted: #a6b5ca;
   --amber: #f59e0b;
   --amber-glow: rgba(245, 158, 11, 0.35);
   --green: #22c55e;
@@ -221,6 +221,7 @@ body {
 
 .hud-actions {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
 }
 
@@ -228,6 +229,7 @@ body {
   font-family: var(--font-mono);
   font-size: 0.78rem;
   font-weight: 700;
+  min-height: 34px;
   padding: 6px 12px;
   border-radius: 5px;
   border: 1px solid var(--panel-highlight);
@@ -1225,6 +1227,16 @@ kbd {
 
   .hud-metrics {
     gap: 6px;
+  }
+
+  .hud-actions {
+    width: 100%;
+    justify-content: flex-start;
+  }
+
+  .hud-btn {
+    min-height: 38px;
+    padding: 7px 10px;
   }
 
   .metric-box {

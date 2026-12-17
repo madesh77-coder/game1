@@ -364,21 +364,28 @@ window.SiloGame.Game = class Game {
 
   openLevels() {
     if (this.pyrometerOpen) return;
+    this.returnToMenuAfterModal = this.menuOpen;
+    this.menuOpen = false;
     this.levelsOpen = true;
     this.paused = true;
     this.clearMovementKeys();
     this.ui.hideAllModals();
     this.ui.syncProgression(this.progression);
     this.ui.showLevelsModal(true);
-    this.playTone(460, 0.06, "sine");
+    this.sound.playClick();
   }
 
   closeLevels() {
     if (!this.levelsOpen) return;
     this.levelsOpen = false;
-    this.paused = false;
     this.ui.showLevelsModal(false);
-    this.playTone(390, 0.06, "triangle");
+    if (this.returnToMenuAfterModal) {
+      this.openMainMenu();
+      return;
+    }
+    this.paused = false;
+    this.lastTimestamp = performance.now();
+    this.sound.playClick();
   }
 
   selectPhase(phaseId) {
