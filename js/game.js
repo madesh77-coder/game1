@@ -1,6 +1,9 @@
 window.SiloGame = window.SiloGame || {};
 
 window.SiloGame.Game = class Game {
+  /**
+   * @param {HTMLCanvasElement} canvas
+   */
   constructor(canvas) {
     this.canvas = canvas;
     this.ctx = canvas.getContext("2d");
@@ -9,7 +12,8 @@ window.SiloGame.Game = class Game {
     const { Player, Phase1Level, GameUI, SoundManager, Storage } = window.SiloGame;
 
     this.storage = Storage;
-    const savedState = this.storage ? this.storage.load() : { muted: false };
+    const savedState = this.storage ? this.storage.load() : { muted: false, bestTimeSeconds: null };
+    this.bestTimeSeconds = savedState.bestTimeSeconds ?? null;
 
     this.level = new Phase1Level();
     this.player = new Player(68, 420);
@@ -26,17 +30,22 @@ window.SiloGame.Game = class Game {
     this.completed = false;
     this.lastTimestamp = 0;
     this.rafId = null;
+    this.needsPausedRender = false;
     this.sound = new SoundManager(savedState.muted);
 
     this.ui = new GameUI({
       onTogglePause: () => this.togglePause(),
       onRestart: () => this.restart(),
+      onToggleMute: () => this.toggleMute(),
       onClosePyrometer: () => this.closePyrometer(),
       onActivateFilament: (color) => this.activateFilament(color),
-      onContinueAfterComplete: () => this.handleContinueAfterComplete()
+      onContinueAfterComplete: () => this.handleContinueAfterComplete(),
+      onInteract: () => this.handleInteract(),
+      onTouchKey: (key, pressed) => this.setTouchKey(key, pressed)
     });
 
     this.bindKeyboard();
+    this.ui.syncMuteState(this.sound.muted);
     this.ui.updateHUD(this.player, this.level);
   }
 
@@ -48,7 +57,10 @@ window.SiloGame.Game = class Game {
       const dt = Math.min(rawDt, 0.05);
 
       this.update(dt);
-      this.render();
+      if (!this.paused || this.needsPausedRender) {
+        this.render();
+        this.needsPausedRender = false;
+      }
 
       this.rafId = requestAnimationFrame(loop);
     };
@@ -68,6 +80,11 @@ window.SiloGame.Game = class Game {
         return;
       }
 
+      if (key === "m" && !e.repeat) {
+        this.toggleMute();
+        return;
+      }
+
       if (key === "escape" && !e.repeat) {
         if (this.pyrometerOpen) {
           this.closePyrometer();
@@ -78,11 +95,7 @@ window.SiloGame.Game = class Game {
       }
 
       if (key === "e" && !e.repeat) {
-        if (this.pyrometerOpen) {
-          this.closePyrometer();
-        } else if (!this.paused && !this.completed && this.level.nearPanel) {
-          this.openPyrometer();
-        }
+        this.handleInteract();
         return;
       }
 
@@ -110,6 +123,49 @@ window.SiloGame.Game = class Game {
     window.addEventListener("blur", () => {
       this.clearMovementKeys();
     });
+
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "hidden") {
+        this.clearMovementKeys();
+        if (!this.paused && !this.completed && !this.pyrometerOpen) {
+          this.togglePause();
+        }
+      }
+    });
+  }
+
+  /**
+   * Updates movement key state from on-screen touch buttons.
+   * @param {string} key
+   * @param {boolean} pressed
+   */
+  setTouchKey(key, pressed) {
+    if (key in this.keys) {
+      this.keys[key] = Boolean(pressed);
+    }
+  }
+
+  /**
+   * Handles context-sensitive interaction ([E] key or touch Interact button).
+   */
+  handleInteract() {
+    if (this.pyrometerOpen) {
+      this.closePyrometer();
+    } else if (!this.paused && !this.completed && this.level.nearPanel) {
+      this.openPyrometer();
+    }
+  }
+
+  /**
+   * Toggles sound mute state and persists preference.
+   */
+  toggleMute() {
+    const muted = this.sound.toggleMute();
+    this.ui.syncMuteState(muted);
+    this.storage?.save({ muted });
+    if (!muted) {
+      this.playTone(520, 0.06, "sine");
+    }
   }
 
   clearMovementKeys() {
@@ -154,9 +210,16 @@ window.SiloGame.Game = class Game {
   }
 
   togglePause() {
-    if (this.completed || this.pyrometerOpen) return;
+    if (this.completed) return;
+    if (this.pyrometerOpen) {
+      this.closePyrometer();
+      return;
+    }
     this.paused = !this.paused;
     this.clearMovementKeys();
+    if (this.paused) {
+      this.needsPausedRender = true;
+    }
     this.ui.showPauseModal(this.paused);
     this.playTone(this.paused ? 320 : 480, 0.06, "square");
   }
@@ -166,6 +229,7 @@ window.SiloGame.Game = class Game {
     this.paused = false;
     this.pyrometerOpen = false;
     this.completed = false;
+    this.needsPausedRender = true;
     this.clearMovementKeys();
 
     this.player.reset();
@@ -198,12 +262,27 @@ window.SiloGame.Game = class Game {
     if (triggerPhaseCompleteModal) {
       this.completed = true;
       this.clearMovementKeys();
+
+      const clearTimeSeconds = Math.round(this.level.elapsedTime);
+      if (this.bestTimeSeconds === null || clearTimeSeconds < this.bestTimeSeconds) {
+        this.bestTimeSeconds = clearTimeSeconds;
+      }
+      const prev = this.storage ? this.storage.load() : { completions: 0 };
+      this.storage?.save({
+        bestTimeSeconds: this.bestTimeSeconds,
+        phase2Unlocked: true,
+        completions: (prev.completions || 0) + 1
+      });
+
       this.sound.playSequence([
         { freq: 523.25, duration: 0.1, delayMs: 0, type: "triangle" },
         { freq: 659.25, duration: 0.12, delayMs: 110, type: "triangle" },
         { freq: 1046.5, duration: 0.25, delayMs: 220, type: "triangle" }
       ]);
-      this.ui.showCompleteModal(true);
+      this.ui.showCompleteModal(true, {
+        clearTimeSeconds,
+        bestTimeSeconds: this.bestTimeSeconds
+      });
     }
 
     this.ui.updateHUD(this.player, this.level);
