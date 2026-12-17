@@ -515,6 +515,16 @@ kbd {
   justify-content: center;
   padding: 18px;
   z-index: 20;
+  animation: backdropFadeIn 0.18s ease-out;
+}
+
+@keyframes backdropFadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
 }
 
 .modal-backdrop.hidden {
@@ -669,6 +679,16 @@ kbd {
 }
 .filament-blue .filament-coil {
   border-color: rgba(56, 189, 248, 0.55);
+}
+
+.filament-card.active {
+  background: linear-gradient(180deg, #131b26 0%, #0d131a 100%);
+  transform: translateY(-1px);
+}
+
+.filament-card.active .filament-bulb-wrap {
+  border-color: rgba(255, 255, 255, 0.35);
+  background: #1b2432;
 }
 
 .filament-card.active .filament-coil {

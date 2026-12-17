@@ -52,7 +52,11 @@ window.SiloGame.Phase1Level = class Phase1Level {
     this.steamPuffs = [];
     this.completionParticles = [];
     this.footstepPuffs = [];
+    this.kilnEmbers = [];
+    this.panelSparks = [];
     this.backdropGradient = null;
+    this.kilnGlowGradient = null;
+    this.graphicsQuality = "high";
     this.reset();
   }
 
@@ -60,9 +64,13 @@ window.SiloGame.Phase1Level = class Phase1Level {
     this.elapsedTime = 0;
     this.steamTimer = 0;
     this.footstepTimer = 0;
+    this.emberTimer = 0;
+    this.fadeInTimer = 0.4;
     this.steamPuffs = [];
     this.completionParticles = [];
     this.footstepPuffs = [];
+    this.kilnEmbers = [];
+    this.panelSparks = [];
 
     this.filaments = {
       red: false,
@@ -117,6 +125,22 @@ window.SiloGame.Phase1Level = class Phase1Level {
     const changed = !this.filaments[color];
     this.filaments[color] = true;
 
+    if (changed) {
+      const sparkColor =
+        color === "red" ? "#ef4444" : color === "yellow" ? "#facc15" : "#38bdf8";
+      for (let i = 0; i < 10; i++) {
+        this.panelSparks.push({
+          x: this.panelRect.x + this.panelRect.width / 2,
+          y: this.panelRect.y + 24,
+          vx: (Math.random() - 0.5) * 90,
+          vy: -30 - Math.random() * 65,
+          color: sparkColor,
+          life: 0,
+          maxLife: 0.45 + Math.random() * 0.25
+        });
+      }
+    }
+
     if (this.filaments.red && this.filaments.yellow && this.filaments.blue && !this.systemActivated) {
       this.systemActivated = true;
       this.ignitionFlash = 0.6;
@@ -164,6 +188,47 @@ window.SiloGame.Phase1Level = class Phase1Level {
 
     if (this.ignitionFlash > 0) {
       this.ignitionFlash = Math.max(0, this.ignitionFlash - dt);
+    }
+    if (this.fadeInTimer > 0) {
+      this.fadeInTimer = Math.max(0, this.fadeInTimer - dt);
+    }
+
+    if (this.systemActivated && this.graphicsQuality !== "low") {
+      this.emberTimer += dt;
+      if (this.emberTimer >= 0.14 && this.kilnEmbers.length < 28) {
+        this.emberTimer = 0;
+        this.kilnEmbers.push({
+          x: this.kilnRect.x + 36 + Math.random() * 80,
+          y: this.kilnRect.y + 72,
+          vx: (Math.random() - 0.5) * 18,
+          vy: -28 - Math.random() * 26,
+          size: Math.random() < 0.4 ? 3 : 2,
+          color: Math.random() < 0.5 ? "#fb923c" : "#fde047",
+          life: 0,
+          maxLife: 0.8 + Math.random() * 0.5
+        });
+      }
+    }
+
+    for (let i = this.kilnEmbers.length - 1; i >= 0; i--) {
+      const em = this.kilnEmbers[i];
+      em.life += dt;
+      em.x += (em.vx + Math.sin(this.elapsedTime * 6 + i) * 8) * dt;
+      em.y += em.vy * dt;
+      if (em.life >= em.maxLife) {
+        this.kilnEmbers.splice(i, 1);
+      }
+    }
+
+    for (let i = this.panelSparks.length - 1; i >= 0; i--) {
+      const sp = this.panelSparks[i];
+      sp.life += dt;
+      sp.x += sp.vx * dt;
+      sp.y += sp.vy * dt;
+      sp.vy += 140 * dt;
+      if (sp.life >= sp.maxLife) {
+        this.panelSparks.splice(i, 1);
+      }
     }
 
     if (player.isMoving && player.onGround) {
@@ -369,6 +434,20 @@ window.SiloGame.Phase1Level = class Phase1Level {
     }
     ctx.fillStyle = this.backdropGradient;
     ctx.fillRect(0, 0, this.width, this.height);
+
+    if (this.graphicsQuality !== "low") {
+      // Subtle atmospheric ceiling light shafts
+      ctx.fillStyle = "rgba(148, 163, 184, 0.03)";
+      for (const shaftX of [130, 480, 790]) {
+        ctx.beginPath();
+        ctx.moveTo(shaftX - 24, 40);
+        ctx.lineTo(shaftX + 24, 40);
+        ctx.lineTo(shaftX + 86, 472);
+        ctx.lineTo(shaftX - 86, 472);
+        ctx.closePath();
+        ctx.fill();
+      }
+    }
 
     ctx.fillStyle = "rgba(255, 255, 255, 0.025)";
     for (let x = 24; x < 936; x += 24) {
@@ -576,6 +655,19 @@ window.SiloGame.Phase1Level = class Phase1Level {
     ctx.fillRect(vx, vy, vw, vh);
 
     if (this.systemActivated) {
+      if (this.graphicsQuality !== "low") {
+        const cx = k.x + k.width / 2;
+        const cy = k.y + 66;
+        if (!this.kilnGlowGradient) {
+          const rg = ctx.createRadialGradient(cx, cy, 12, cx, cy, 130);
+          rg.addColorStop(0, "rgba(251, 146, 60, 0.22)");
+          rg.addColorStop(1, "rgba(251, 146, 60, 0)");
+          this.kilnGlowGradient = rg;
+        }
+        ctx.fillStyle = this.kilnGlowGradient;
+        ctx.fillRect(cx - 130, cy - 130, 260, 200);
+      }
+
       const flicker = Math.sin(this.elapsedTime * 18) * 3;
       const glowAlpha = 0.22 + Math.sin(this.elapsedTime * 10) * 0.05;
       ctx.fillStyle = `rgba(249, 115, 22, ${glowAlpha.toFixed(2)})`;
@@ -822,6 +914,20 @@ window.SiloGame.Phase1Level = class Phase1Level {
       ctx.fillRect(Math.round(fp.x), Math.round(fp.y), 4, 3);
     }
 
+    for (const em of this.kilnEmbers) {
+      const alpha = Math.max(0, (1 - em.life / em.maxLife) * 0.85);
+      ctx.globalAlpha = alpha;
+      ctx.fillStyle = em.color;
+      ctx.fillRect(Math.round(em.x), Math.round(em.y), em.size, em.size);
+    }
+
+    for (const sp of this.panelSparks) {
+      const alpha = Math.max(0, 1 - sp.life / sp.maxLife);
+      ctx.globalAlpha = alpha;
+      ctx.fillStyle = sp.color;
+      ctx.fillRect(Math.round(sp.x), Math.round(sp.y), 3, 3);
+    }
+
     for (const pt of this.completionParticles) {
       const alpha = Math.max(0, 1 - pt.life / pt.maxLife);
       ctx.globalAlpha = alpha;
@@ -833,6 +939,12 @@ window.SiloGame.Phase1Level = class Phase1Level {
     if (this.ignitionFlash > 0) {
       const flashAlpha = (this.ignitionFlash / 0.6) * 0.16;
       ctx.fillStyle = `rgba(251, 146, 60, ${flashAlpha.toFixed(3)})`;
+      ctx.fillRect(0, 0, this.width, this.height);
+    }
+
+    if (this.fadeInTimer > 0) {
+      const fadeAlpha = this.fadeInTimer / 0.4;
+      ctx.fillStyle = `rgba(9, 12, 16, ${fadeAlpha.toFixed(3)})`;
       ctx.fillRect(0, 0, this.width, this.height);
     }
   }
