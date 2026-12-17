@@ -150,6 +150,63 @@
           </div>
         </div>
 
+        <!-- Main Menu Modal -->
+        <div id="main-menu-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="main-menu-title">
+          <div class="modal-panel menu-panel">
+            <div class="complete-badge">INDUSTRIAL KILN TRAINING SIM</div>
+            <h2 id="main-menu-title" class="menu-title">SILO-CHUTE PYROMETER</h2>
+            <p class="panel-subtitle">Level 1 — Phase 1: Silo Introduction</p>
+
+            <div class="menu-btn-stack">
+              <button type="button" id="btn-menu-play" class="action-btn menu-btn-primary">PLAY PHASE 1</button>
+              <button type="button" id="btn-menu-instructions" class="secondary-btn">INSTRUCTIONS</button>
+              <button type="button" id="btn-menu-settings" class="secondary-btn">SETTINGS</button>
+              <button type="button" id="btn-menu-credits" class="secondary-btn">CREDITS</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Instructions Modal -->
+        <div id="instructions-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="instructions-title">
+          <div class="modal-panel settings-panel">
+            <div class="panel-header">
+              <div>
+                <h2 id="instructions-title">OPERATOR BRIEFING &amp; CONTROLS</h2>
+                <p class="panel-subtitle">Phase 1: Silo Introduction</p>
+              </div>
+              <button type="button" id="btn-close-instructions" class="close-btn" aria-label="Close Instructions">BACK</button>
+            </div>
+
+            <ol class="instructions-list">
+              <li>Explore the silo floor using <kbd>A</kbd>/<kbd>D</kbd> or Arrow keys.</li>
+              <li>Climb the industrial ladder (<kbd>W</kbd>/<kbd>S</kbd>) onto the Control Catwalk.</li>
+              <li>Approach <strong>PYRO-01</strong> and press <kbd>E</kbd> to open the Pyrometer Panel.</li>
+              <li>Energize all three kiln signals (<kbd>1</kbd> Red, <kbd>2</kbd> Yellow, <kbd>3</kbd> Blue).</li>
+              <li>Return to the ground floor and exit through the green airlock door.</li>
+            </ol>
+
+            <div class="modal-btn-group">
+              <button type="button" id="btn-instructions-play" class="action-btn">START MISSION</button>
+              <button type="button" id="btn-instructions-back" class="secondary-btn">MAIN MENU</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Credits Modal -->
+        <div id="credits-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="credits-title">
+          <div class="modal-panel compact-panel">
+            <div class="complete-badge">PROJECT CREDITS</div>
+            <h2 id="credits-title">SILO-CHUTE PYROMETER</h2>
+            <p class="panel-subtitle">
+              Created by <strong>madesh77-coder</strong><br>
+              Built with HTML5 Canvas 2D, Vanilla JavaScript, CSS3 &amp; Web Audio API.
+            </p>
+            <div class="modal-btn-group">
+              <button type="button" id="btn-credits-back" class="action-btn">MAIN MENU</button>
+            </div>
+          </div>
+        </div>
+
         <!-- Pause Modal -->
         <div id="pause-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="pause-title">
           <div class="modal-panel compact-panel">

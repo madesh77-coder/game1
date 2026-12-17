@@ -29,6 +29,9 @@ window.SiloGame.GameUI = class GameUI {
     this.pyroCount = this.getEl("pyro-count");
     this.btnReturnFloor = this.getEl("btn-return-floor");
 
+    this.mainMenuModal = this.getEl("main-menu-modal");
+    this.instructionsModal = this.getEl("instructions-modal");
+    this.creditsModal = this.getEl("credits-modal");
     this.pauseModal = this.getEl("pause-modal");
     this.settingsModal = this.getEl("settings-modal");
     this.levelsModal = this.getEl("levels-modal");
@@ -107,6 +110,14 @@ window.SiloGame.GameUI = class GameUI {
       }
     };
 
+    bindClick("btn-menu-play", () => this.callbacks.onPlayFromMenu?.());
+    bindClick("btn-menu-instructions", () => this.callbacks.onOpenInstructions?.());
+    bindClick("btn-menu-settings", () => this.callbacks.onOpenSettings?.());
+    bindClick("btn-menu-credits", () => this.callbacks.onOpenCredits?.());
+    bindClick("btn-close-instructions", () => this.callbacks.onBackToMenu?.());
+    bindClick("btn-instructions-back", () => this.callbacks.onBackToMenu?.());
+    bindClick("btn-instructions-play", () => this.callbacks.onPlayFromMenu?.());
+    bindClick("btn-credits-back", () => this.callbacks.onBackToMenu?.());
     bindClick("btn-pause", () => this.callbacks.onTogglePause?.());
     bindClick("btn-levels", () => this.callbacks.onOpenLevels?.());
     bindClick("btn-settings", () => this.callbacks.onOpenSettings?.());
@@ -430,6 +441,18 @@ window.SiloGame.GameUI = class GameUI {
     }
   }
 
+  showMainMenuModal(show) {
+    this.toggleModal(this.mainMenuModal, show);
+  }
+
+  showInstructionsModal(show) {
+    this.toggleModal(this.instructionsModal, show);
+  }
+
+  showCreditsModal(show) {
+    this.toggleModal(this.creditsModal, show);
+  }
+
   showLevelsModal(show) {
     this.toggleModal(this.levelsModal, show);
   }
@@ -462,6 +485,9 @@ window.SiloGame.GameUI = class GameUI {
   }
 
   hideAllModals() {
+    this.mainMenuModal?.classList.add("hidden");
+    this.instructionsModal?.classList.add("hidden");
+    this.creditsModal?.classList.add("hidden");
     this.pyrometerModal?.classList.add("hidden");
     this.pauseModal?.classList.add("hidden");
     this.settingsModal?.classList.add("hidden");

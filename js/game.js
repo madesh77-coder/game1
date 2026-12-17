@@ -34,17 +34,25 @@ window.SiloGame.Game = class Game {
       down: false
     };
 
-    this.paused = false;
+    this.paused = true;
+    this.menuOpen = true;
+    this.instructionsOpen = false;
+    this.creditsOpen = false;
     this.settingsOpen = false;
     this.levelsOpen = false;
     this.pyrometerOpen = false;
     this.completed = false;
     this.lastTimestamp = 0;
     this.rafId = null;
-    this.needsPausedRender = false;
+    this.needsPausedRender = true;
+    this.returnToMenuAfterModal = true;
     this.sound = new SoundManager(savedState.muted, savedState.volume);
 
     this.ui = new GameUI({
+      onPlayFromMenu: () => this.startFromMenu(),
+      onOpenInstructions: () => this.openInstructions(),
+      onOpenCredits: () => this.openCredits(),
+      onBackToMenu: () => this.openMainMenu(),
       onTogglePause: () => this.togglePause(),
       onOpenSettings: () => this.openSettings(),
       onCloseSettings: () => this.closeSettings(),
@@ -114,13 +122,15 @@ window.SiloGame.Game = class Game {
       }
 
       if (key === "escape" && !e.repeat) {
-        if (this.levelsOpen) {
+        if (this.instructionsOpen || this.creditsOpen) {
+          this.openMainMenu();
+        } else if (this.levelsOpen) {
           this.closeLevels();
         } else if (this.settingsOpen) {
           this.closeSettings();
         } else if (this.pyrometerOpen) {
           this.closePyrometer();
-        } else if (!this.completed) {
+        } else if (!this.completed && !this.menuOpen) {
           this.togglePause();
         }
         return;
@@ -260,6 +270,49 @@ window.SiloGame.Game = class Game {
     this.ui.updateHUD(this.player, this.level);
   }
 
+  openMainMenu() {
+    this.menuOpen = true;
+    this.instructionsOpen = false;
+    this.creditsOpen = false;
+    this.settingsOpen = false;
+    this.levelsOpen = false;
+    this.paused = true;
+    this.returnToMenuAfterModal = true;
+    this.clearMovementKeys();
+    this.ui.hideAllModals();
+    this.ui.showMainMenuModal(true);
+    this.playTone(440, 0.05, "sine");
+  }
+
+  startFromMenu() {
+    this.menuOpen = false;
+    this.instructionsOpen = false;
+    this.creditsOpen = false;
+    this.returnToMenuAfterModal = false;
+    this.paused = false;
+    this.lastTimestamp = performance.now();
+    this.ui.hideAllModals();
+    this.playTone(540, 0.08, "triangle");
+  }
+
+  openInstructions() {
+    this.menuOpen = false;
+    this.instructionsOpen = true;
+    this.paused = true;
+    this.ui.hideAllModals();
+    this.ui.showInstructionsModal(true);
+    this.playTone(460, 0.06, "sine");
+  }
+
+  openCredits() {
+    this.menuOpen = false;
+    this.creditsOpen = true;
+    this.paused = true;
+    this.ui.hideAllModals();
+    this.ui.showCreditsModal(true);
+    this.playTone(460, 0.06, "sine");
+  }
+
   openLevels() {
     if (this.pyrometerOpen) return;
     this.levelsOpen = true;
@@ -288,6 +341,8 @@ window.SiloGame.Game = class Game {
 
   openSettings() {
     if (this.pyrometerOpen) return;
+    this.returnToMenuAfterModal = this.menuOpen;
+    this.menuOpen = false;
     this.settingsOpen = true;
     this.paused = true;
     this.clearMovementKeys();
@@ -304,8 +359,13 @@ window.SiloGame.Game = class Game {
   closeSettings() {
     if (!this.settingsOpen) return;
     this.settingsOpen = false;
-    this.paused = false;
     this.ui.showSettingsModal(false);
+    if (this.returnToMenuAfterModal) {
+      this.openMainMenu();
+      return;
+    }
+    this.paused = false;
+    this.lastTimestamp = performance.now();
     this.playTone(390, 0.06, "triangle");
   }
 
@@ -323,7 +383,7 @@ window.SiloGame.Game = class Game {
   }
 
   togglePause() {
-    if (this.completed || this.settingsOpen || this.levelsOpen) return;
+    if (this.completed || this.settingsOpen || this.levelsOpen || this.menuOpen || this.instructionsOpen || this.creditsOpen) return;
     if (this.pyrometerOpen) {
       this.closePyrometer();
       return;
@@ -340,6 +400,10 @@ window.SiloGame.Game = class Game {
   restart() {
     this.sound.cancelScheduled();
     this.paused = false;
+    this.menuOpen = false;
+    this.instructionsOpen = false;
+    this.creditsOpen = false;
+    this.returnToMenuAfterModal = false;
     this.settingsOpen = false;
     this.levelsOpen = false;
     this.pyrometerOpen = false;
