@@ -176,6 +176,9 @@ window.SiloGame.Phase1Level = class Phase1Level {
   }
 
   update(dt, player) {
+    if (!Number.isFinite(dt) || dt <= 0 || !player) {
+      return { newlyCompletedObjective: false, triggerPhaseCompleteModal: false };
+    }
     const Player = window.SiloGame.Player;
     this.elapsedTime += dt;
     let newlyCompletedObjective = false;

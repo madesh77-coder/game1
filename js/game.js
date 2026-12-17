@@ -73,6 +73,10 @@ window.SiloGame.Game = class Game {
   }
 
   start() {
+    if (this.rafId !== null) {
+      cancelAnimationFrame(this.rafId);
+      this.rafId = null;
+    }
     this.lastTimestamp = performance.now();
     const loop = (timestamp) => {
       const rawDt = (timestamp - this.lastTimestamp) / 1000;
