@@ -253,10 +253,14 @@ window.SiloGame.GameUI = class GameUI {
     const kilnTemp = typeof level.getKilnTemperature === "function"
       ? level.getKilnTemperature()
       : (level.systemActivated ? 850 : 24);
+    const kilnZone = typeof level.getKilnZone === "function"
+      ? level.getKilnZone()
+      : (level.systemActivated ? "OPTIMAL" : "AMBIENT");
     if (kilnTemp !== this.lastKilnTemp && this.kilnTempText) {
       this.lastKilnTemp = kilnTemp;
-      this.kilnTempText.textContent = `${kilnTemp}°C`;
-      this.kilnTempText.classList.toggle("hot", level.systemActivated);
+      this.kilnTempText.textContent = `${kilnTemp}°C (${kilnZone})`;
+      this.kilnTempText.classList.toggle("hot", kilnTemp >= 750);
+      this.kilnTempText.classList.toggle("warming", kilnTemp >= 150 && kilnTemp < 750);
     }
 
     const formattedTime = GameUI.formatTime(level.elapsedTime);

@@ -164,8 +164,12 @@ body {
 }
 
 .temp-value {
-  color: #fb923c;
+  color: #38bdf8;
   transition: color 0.3s ease;
+}
+
+.temp-value.warming {
+  color: #fbbf24;
 }
 
 .temp-value.hot {

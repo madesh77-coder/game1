@@ -167,6 +167,17 @@ window.SiloGame.Phase1Level = class Phase1Level {
     return Math.round(this.kilnTemp);
   }
 
+  /**
+   * Returns the current kiln thermal zone label.
+   * @returns {"AMBIENT"|"PRE-HEAT"|"IGNITION"|"OPTIMAL"}
+   */
+  getKilnZone() {
+    if (this.kilnTemp >= 750) return "OPTIMAL";
+    if (this.kilnTemp >= 450) return "IGNITION";
+    if (this.kilnTemp >= 150) return "PRE-HEAT";
+    return "AMBIENT";
+  }
+
   getActivatedFilamentCount() {
     return (
       (this.filaments.red ? 1 : 0) +
@@ -733,6 +744,17 @@ window.SiloGame.Phase1Level = class Phase1Level {
       ctx.fillStyle = c.active ? c.on : c.off;
       ctx.fillRect(k.x + 48 + idx * 22, k.y + 96, 12, 6);
     });
+
+    // Vertical thermal gauge bar on the right side of the kiln
+    const gaugeX = k.x + k.width - 18;
+    const gaugeY = k.y + 42;
+    const gaugeH = 48;
+    const tempRatio = Math.max(0.05, Math.min(1, (this.kilnTemp - 24) / (850 - 24)));
+    const fillH = Math.round(gaugeH * tempRatio);
+    ctx.fillStyle = "#090d14";
+    ctx.fillRect(gaugeX, gaugeY, 8, gaugeH);
+    ctx.fillStyle = this.kilnTemp >= 750 ? "#4ade80" : this.kilnTemp >= 150 ? "#f59e0b" : "#38bdf8";
+    ctx.fillRect(gaugeX + 1, gaugeY + (gaugeH - fillH), 6, fillH);
   }
 
   renderExitDoor(ctx) {
