@@ -44,6 +44,8 @@ window.SiloGame.Game = class Game {
     this.completed = false;
     this.lastTimestamp = 0;
     this.rafId = null;
+    this.stepSoundTimer = 0;
+    this.climbSoundTimer = 0;
     this.needsPausedRender = true;
     this.returnToMenuAfterModal = true;
     this.sound = new SoundManager(savedState.muted, savedState.volume);
@@ -196,7 +198,7 @@ window.SiloGame.Game = class Game {
     } else if (!this.paused && !this.completed && this.level.nearPanel) {
       this.openPyrometer();
     } else if (!this.paused && !this.completed && this.level.nearExit && !this.level.systemActivated) {
-      this.playTone(210, 0.08, "square");
+      this.sound.playLocked();
     }
   }
 
@@ -257,13 +259,9 @@ window.SiloGame.Game = class Game {
     const newlyLit = this.level.activateFilament(color);
     if (newlyLit) {
       if (this.level.systemActivated) {
-        this.sound.playSequence([
-          { freq: 523.25, duration: 0.1, delayMs: 0, type: "triangle" },
-          { freq: 659.25, duration: 0.1, delayMs: 90, type: "triangle" },
-          { freq: 783.99, duration: 0.18, delayMs: 180, type: "triangle" }
-        ]);
+        this.sound.playSystemOnline();
       } else {
-        this.playTone(620, 0.09, "sine");
+        this.sound.playFilament(color);
       }
     }
     this.ui.syncPyrometerPanel(this.level);
@@ -430,13 +428,32 @@ window.SiloGame.Game = class Game {
 
     if (!this.pyrometerOpen) {
       this.player.update(dt, this.getEffectiveInput(), this.level.world);
+      if (this.player.isMoving && this.player.onGround) {
+        this.stepSoundTimer += dt;
+        if (this.stepSoundTimer >= 0.28) {
+          this.stepSoundTimer = 0;
+          this.sound.playStep();
+        }
+      } else {
+        this.stepSoundTimer = 0.22;
+      }
+
+      if (this.player.isClimbing) {
+        this.climbSoundTimer += dt;
+        if (this.climbSoundTimer >= 0.24) {
+          this.climbSoundTimer = 0;
+          this.sound.playClimb();
+        }
+      } else {
+        this.climbSoundTimer = 0.18;
+      }
     }
 
     const { newlyCompletedObjective, triggerPhaseCompleteModal } =
       this.level.update(dt, this.player);
 
     if (newlyCompletedObjective) {
-      this.playTone(587.33, 0.07, "sine");
+      this.sound.playObjective();
     }
 
     if (triggerPhaseCompleteModal) {
@@ -448,11 +465,7 @@ window.SiloGame.Game = class Game {
       this.bestTimeSeconds = result.bestTimeSeconds;
       this.ui.syncProgression(this.progression);
 
-      this.sound.playSequence([
-        { freq: 523.25, duration: 0.1, delayMs: 0, type: "triangle" },
-        { freq: 659.25, duration: 0.12, delayMs: 110, type: "triangle" },
-        { freq: 1046.5, duration: 0.25, delayMs: 220, type: "triangle" }
-      ]);
+      this.sound.playComplete();
       this.ui.showCompleteModal(true, {
         clearTimeSeconds,
         bestTimeSeconds: this.bestTimeSeconds

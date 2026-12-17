@@ -127,4 +127,53 @@ window.SiloGame.SoundManager = class SoundManager {
       }
     }
   }
+
+  /** Plays a crisp UI button click sound. */
+  playClick() {
+    this.playTone(460, 0.045, "sine", 0.035);
+  }
+
+  /** Plays a subtle industrial footstep tick. */
+  playStep() {
+    this.playTone(135, 0.035, "triangle", 0.025);
+  }
+
+  /** Plays a metallic ladder rung climb tick. */
+  playClimb() {
+    this.playTone(230, 0.04, "square", 0.02);
+  }
+
+  /** Plays a low buzz for locked doors/actions. */
+  playLocked() {
+    this.playTone(180, 0.1, "square", 0.045);
+  }
+
+  /** Plays a rising chime when a filament energizes. */
+  playFilament(color) {
+    const freqMap = { red: 560, yellow: 640, blue: 720 };
+    this.playTone(freqMap[color] || 620, 0.09, "sine", 0.05);
+  }
+
+  /** Plays an objective completion chime. */
+  playObjective() {
+    this.playTone(587.33, 0.08, "sine", 0.045);
+  }
+
+  /** Plays the 3-note kiln ignition chord. */
+  playSystemOnline() {
+    this.playSequence([
+      { freq: 523.25, duration: 0.1, delayMs: 0, type: "triangle" },
+      { freq: 659.25, duration: 0.1, delayMs: 90, type: "triangle" },
+      { freq: 783.99, duration: 0.18, delayMs: 180, type: "triangle" }
+    ]);
+  }
+
+  /** Plays the phase completion fanfare. */
+  playComplete() {
+    this.playSequence([
+      { freq: 523.25, duration: 0.1, delayMs: 0, type: "triangle" },
+      { freq: 659.25, duration: 0.12, delayMs: 110, type: "triangle" },
+      { freq: 1046.5, duration: 0.25, delayMs: 220, type: "triangle" }
+    ]);
+  }
 };
