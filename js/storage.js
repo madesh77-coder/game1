@@ -20,6 +20,7 @@ window.SiloGame.Storage = {
       phase2Unlocked: false,
       completedPhases: [],
       unlockedPhase: 1,
+      unlockedAchievements: [],
       completions: 0
     };
 
@@ -60,6 +61,9 @@ window.SiloGame.Storage = {
           parsed.unlockedPhase >= 1
             ? parsed.unlockedPhase
             : 1,
+        unlockedAchievements: Array.isArray(parsed.unlockedAchievements)
+          ? parsed.unlockedAchievements.filter((id) => typeof id === "string")
+          : [],
         completions:
           typeof parsed.completions === "number" &&
           Number.isInteger(parsed.completions) &&

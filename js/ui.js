@@ -36,6 +36,12 @@ window.SiloGame.GameUI = class GameUI {
     this.settingsModal = this.getEl("settings-modal");
     this.levelsModal = this.getEl("levels-modal");
     this.levelsGrid = this.getEl("levels-grid");
+    this.achievementsModal = this.getEl("achievements-modal");
+    this.achievementsList = this.getEl("achievements-list");
+    this.achievementsCount = this.getEl("achievements-count");
+    this.achievementToast = this.getEl("achievement-toast");
+    this.toastTitle = this.getEl("toast-title");
+    this.toastTimer = null;
     this.completeModal = this.getEl("complete-modal");
     this.unlockedModal = this.getEl("unlocked-modal");
     this.settingSoundBtn = this.getEl("setting-sound");
@@ -119,6 +125,8 @@ window.SiloGame.GameUI = class GameUI {
     bindClick("btn-instructions-play", () => this.callbacks.onPlayFromMenu?.());
     bindClick("btn-credits-back", () => this.callbacks.onBackToMenu?.());
     bindClick("btn-pause", () => this.callbacks.onTogglePause?.());
+    bindClick("btn-achievements", () => this.callbacks.onOpenAchievements?.());
+    bindClick("btn-close-achievements", () => this.callbacks.onCloseAchievements?.());
     bindClick("btn-levels", () => this.callbacks.onOpenLevels?.());
     bindClick("btn-settings", () => this.callbacks.onOpenSettings?.());
     bindClick("btn-restart", () => this.callbacks.onRestart?.());
@@ -457,6 +465,61 @@ window.SiloGame.GameUI = class GameUI {
     this.toggleModal(this.creditsModal, show);
   }
 
+  /**
+   * Renders achievements list and updates unlocked counter.
+   * @param {object} achievementManager
+   */
+  syncAchievements(achievementManager) {
+    if (!achievementManager) return;
+    if (this.achievementsCount) {
+      this.achievementsCount.textContent = achievementManager.getSummary();
+    }
+    if (!this.achievementsList) return;
+
+    this.achievementsList.innerHTML = "";
+    for (const item of achievementManager.getAll()) {
+      const li = document.createElement("li");
+      li.className = "achievement-item";
+      if (item.unlocked) li.classList.add("unlocked");
+
+      const info = document.createElement("div");
+      info.className = "achievement-info";
+      const title = document.createElement("strong");
+      title.textContent = item.title;
+      const desc = document.createElement("span");
+      desc.textContent = item.description;
+      info.appendChild(title);
+      info.appendChild(desc);
+
+      const status = document.createElement("span");
+      status.className = "achievement-status";
+      status.textContent = item.unlocked ? "UNLOCKED" : "LOCKED";
+
+      li.appendChild(info);
+      li.appendChild(status);
+      this.achievementsList.appendChild(li);
+    }
+  }
+
+  /**
+   * Displays a temporary toast when an achievement is unlocked.
+   * @param {string} title
+   */
+  showAchievementToast(title) {
+    if (!this.achievementToast || !this.toastTitle) return;
+    this.toastTitle.textContent = title;
+    this.achievementToast.classList.remove("hidden");
+    if (this.toastTimer) clearTimeout(this.toastTimer);
+    this.toastTimer = setTimeout(() => {
+      this.achievementToast?.classList.add("hidden");
+      this.toastTimer = null;
+    }, 3000);
+  }
+
+  showAchievementsModal(show) {
+    this.toggleModal(this.achievementsModal, show);
+  }
+
   showLevelsModal(show) {
     this.toggleModal(this.levelsModal, show);
   }
@@ -495,6 +558,7 @@ window.SiloGame.GameUI = class GameUI {
     this.pyrometerModal?.classList.add("hidden");
     this.pauseModal?.classList.add("hidden");
     this.settingsModal?.classList.add("hidden");
+    this.achievementsModal?.classList.add("hidden");
     this.levelsModal?.classList.add("hidden");
     this.completeModal?.classList.add("hidden");
     this.unlockedModal?.classList.add("hidden");

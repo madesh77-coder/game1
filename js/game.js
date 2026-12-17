@@ -9,11 +9,12 @@ window.SiloGame.Game = class Game {
     this.ctx = canvas.getContext("2d");
     this.ctx.imageSmoothingEnabled = false;
 
-    const { Player, Phase1Level, GameUI, SoundManager, Storage, ProgressionManager } = window.SiloGame;
+    const { Player, Phase1Level, GameUI, SoundManager, Storage, ProgressionManager, AchievementManager } = window.SiloGame;
 
     this.storage = Storage;
     const savedState = this.storage ? this.storage.load() : { muted: false, volume: 0.6, graphicsQuality: "high", bestTimeSeconds: null };
     this.progression = new ProgressionManager(this.storage);
+    this.achievements = new AchievementManager(this.storage);
     this.bestTimeSeconds = this.progression.bestTimeSeconds;
     this.graphicsQuality = savedState.graphicsQuality || "high";
 
@@ -39,6 +40,7 @@ window.SiloGame.Game = class Game {
     this.instructionsOpen = false;
     this.creditsOpen = false;
     this.settingsOpen = false;
+    this.achievementsOpen = false;
     this.levelsOpen = false;
     this.pyrometerOpen = false;
     this.completed = false;
@@ -58,6 +60,8 @@ window.SiloGame.Game = class Game {
       onTogglePause: () => this.togglePause(),
       onOpenSettings: () => this.openSettings(),
       onCloseSettings: () => this.closeSettings(),
+      onOpenAchievements: () => this.openAchievements(),
+      onCloseAchievements: () => this.closeAchievements(),
       onOpenLevels: () => this.openLevels(),
       onCloseLevels: () => this.closeLevels(),
       onSelectPhase: (phaseId) => this.selectPhase(phaseId),
@@ -79,6 +83,7 @@ window.SiloGame.Game = class Game {
       graphicsQuality: this.graphicsQuality
     });
     this.ui.syncProgression(this.progression);
+    this.ui.syncAchievements(this.achievements);
     this.ui.updateHUD(this.player, this.level);
   }
 
@@ -126,6 +131,8 @@ window.SiloGame.Game = class Game {
       if (key === "escape" && !e.repeat) {
         if (this.instructionsOpen || this.creditsOpen) {
           this.openMainMenu();
+        } else if (this.achievementsOpen) {
+          this.closeAchievements();
         } else if (this.levelsOpen) {
           this.closeLevels();
         } else if (this.settingsOpen) {
@@ -273,6 +280,7 @@ window.SiloGame.Game = class Game {
     this.instructionsOpen = false;
     this.creditsOpen = false;
     this.settingsOpen = false;
+    this.achievementsOpen = false;
     this.levelsOpen = false;
     this.paused = true;
     this.returnToMenuAfterModal = true;
@@ -309,6 +317,32 @@ window.SiloGame.Game = class Game {
     this.ui.hideAllModals();
     this.ui.showCreditsModal(true);
     this.playTone(460, 0.06, "sine");
+  }
+
+  openAchievements() {
+    if (this.pyrometerOpen) return;
+    this.returnToMenuAfterModal = this.menuOpen;
+    this.menuOpen = false;
+    this.achievementsOpen = true;
+    this.paused = true;
+    this.clearMovementKeys();
+    this.ui.hideAllModals();
+    this.ui.syncAchievements(this.achievements);
+    this.ui.showAchievementsModal(true);
+    this.sound.playClick();
+  }
+
+  closeAchievements() {
+    if (!this.achievementsOpen) return;
+    this.achievementsOpen = false;
+    this.ui.showAchievementsModal(false);
+    if (this.returnToMenuAfterModal) {
+      this.openMainMenu();
+      return;
+    }
+    this.paused = false;
+    this.lastTimestamp = performance.now();
+    this.sound.playClick();
   }
 
   openLevels() {
@@ -381,7 +415,7 @@ window.SiloGame.Game = class Game {
   }
 
   togglePause() {
-    if (this.completed || this.settingsOpen || this.levelsOpen || this.menuOpen || this.instructionsOpen || this.creditsOpen) return;
+    if (this.completed || this.settingsOpen || this.levelsOpen || this.achievementsOpen || this.menuOpen || this.instructionsOpen || this.creditsOpen) return;
     if (this.pyrometerOpen) {
       this.closePyrometer();
       return;
@@ -403,6 +437,7 @@ window.SiloGame.Game = class Game {
     this.creditsOpen = false;
     this.returnToMenuAfterModal = false;
     this.settingsOpen = false;
+    this.achievementsOpen = false;
     this.levelsOpen = false;
     this.pyrometerOpen = false;
     this.completed = false;
@@ -470,6 +505,12 @@ window.SiloGame.Game = class Game {
         clearTimeSeconds,
         bestTimeSeconds: this.bestTimeSeconds
       });
+    }
+
+    const unlockedNow = this.achievements.evaluate(this.level);
+    if (unlockedNow.length > 0) {
+      this.ui.syncAchievements(this.achievements);
+      this.ui.showAchievementToast(unlockedNow[0].title);
     }
 
     this.ui.updateHUD(this.player, this.level);

@@ -54,6 +54,7 @@
 
       <div class="hud-actions">
         <button type="button" id="btn-mute" class="hud-btn" aria-pressed="false" title="Toggle Sound (M)">SOUND: ON</button>
+        <button type="button" id="btn-achievements" class="hud-btn" title="View Achievements">BADGES</button>
         <button type="button" id="btn-levels" class="hud-btn" title="Phase Selection">PHASES</button>
         <button type="button" id="btn-settings" class="hud-btn" title="Game Settings">SETTINGS</button>
         <button type="button" id="btn-restart" class="hud-btn" title="Restart Phase (R)">RESTART [R]</button>
@@ -67,6 +68,12 @@
         <canvas id="gameCanvas" width="960" height="540" tabindex="0" aria-label="Silo-Chute Pyrometer 2D Training Zone">
           Your browser does not support HTML5 Canvas.
         </canvas>
+
+        <!-- Achievement Unlock Toast -->
+        <div id="achievement-toast" class="achievement-toast hidden" role="status" aria-live="polite">
+          <span class="toast-badge">ACHIEVEMENT UNLOCKED</span>
+          <strong id="toast-title">Facility Explorer</strong>
+        </div>
 
         <!-- Dynamic Interaction Instructions Overlay Bar -->
         <div id="interaction-bar" role="status" aria-live="polite">
@@ -316,6 +323,23 @@
           </div>
         </div>
 
+        <!-- Achievements Modal -->
+        <div id="achievements-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="achievements-title">
+          <div class="modal-panel settings-panel">
+            <div class="panel-header">
+              <div>
+                <h2 id="achievements-title">OPERATOR ACHIEVEMENTS (<span id="achievements-count">0/5</span>)</h2>
+                <p class="panel-subtitle">Milestones saved automatically to your local profile</p>
+              </div>
+              <button type="button" id="btn-close-achievements" class="close-btn" aria-label="Close Achievements">ESC / CLOSE</button>
+            </div>
+
+            <ul id="achievements-list" class="achievements-list">
+              <!-- Populated dynamically by js/ui.js -->
+            </ul>
+          </div>
+        </div>
+
         <!-- Level / Phase Selection Modal -->
         <div id="levels-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="levels-title">
           <div class="modal-panel levels-panel">
@@ -363,6 +387,7 @@
 
   <script defer src="js/storage.js"></script>
   <script defer src="js/progression.js"></script>
+  <script defer src="js/achievements.js"></script>
   <script defer src="js/audio.js"></script>
   <script defer src="js/player.js"></script>
   <script defer src="js/phase1.js"></script>
