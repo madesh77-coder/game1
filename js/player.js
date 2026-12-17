@@ -35,6 +35,8 @@ window.SiloGame.Player = class Player {
     this.isMoving = false;
     this.isClimbing = false;
     this.celebrating = false;
+    this.wasOnGround = false;
+    this.landSquash = 0;
   }
 
   /**
@@ -70,6 +72,9 @@ window.SiloGame.Player = class Player {
   update(dt, input, world) {
     if (!Number.isFinite(dt) || dt <= 0 || !input || !world) return;
     this.animTime += dt;
+    if (this.landSquash > 0) {
+      this.landSquash = Math.max(0, this.landSquash - dt * 5);
+    }
 
     if (this.celebrating) {
       this.vx = 0;
@@ -238,6 +243,11 @@ window.SiloGame.Player = class Player {
       this.onGround = true;
       this.onLadder = false;
     }
+
+    if (this.onGround && !this.wasOnGround && prevY < this.y - 2) {
+      this.landSquash = 1;
+    }
+    this.wasOnGround = this.onGround;
   }
 
   render(ctx) {
@@ -266,13 +276,16 @@ window.SiloGame.Player = class Player {
 
   renderStandingOrWalkingSprite(ctx) {
     const walkPhase = this.isMoving ? Math.sin(this.animTime * 13) : 0;
-    const bobY = this.isMoving
+    const squashY = Math.round(this.landSquash * 2);
+    const celebrateBob = this.celebrating ? Math.round(Math.abs(Math.sin(this.animTime * 10)) * -4) : 0;
+    const bobY = (this.isMoving
       ? Math.round(Math.abs(Math.sin(this.animTime * 13)) * -2)
-      : Math.round(Math.sin(this.animTime * 3) * 0.8);
+      : Math.round(Math.sin(this.animTime * 3.2) * 1.1)) + squashY + celebrateBob;
 
     const legOffsetA = this.isMoving ? Math.round(walkPhase * 4) : 0;
     const legOffsetB = this.isMoving ? Math.round(-walkPhase * 4) : 0;
     const armSwing = this.isMoving ? Math.round(-walkPhase * 3) : 0;
+    const celebrateArmLift = this.celebrating ? -8 : 0;
 
     ctx.fillStyle = "#1e293b";
     ctx.fillRect(7 + legOffsetA, 38, 6, 10);
@@ -317,13 +330,14 @@ window.SiloGame.Player = class Player {
     ctx.fillRect(6, 9 + bobY, 20, 3);
     ctx.fillStyle = "#e2e8f0";
     ctx.fillRect(21, 5 + bobY, 3, 4);
-    ctx.fillStyle = "#fef08a";
+    const lampPulse = 0.65 + 0.35 * Math.sin(this.animTime * 4.5);
+    ctx.fillStyle = `rgba(254, 240, 138, ${lampPulse.toFixed(2)})`;
     ctx.fillRect(23, 6 + bobY, 2, 2);
 
     ctx.fillStyle = "#2563eb";
-    ctx.fillRect(19 + armSwing, 23 + bobY, 5, 12);
+    ctx.fillRect(19 + armSwing, 23 + bobY + celebrateArmLift, 5, 12);
     ctx.fillStyle = "#f1c27d";
-    ctx.fillRect(20 + armSwing, 34 + bobY, 4, 3);
+    ctx.fillRect(20 + armSwing, 34 + bobY + celebrateArmLift, 4, 3);
   }
 
   renderClimbingSprite(ctx, px, py) {
