@@ -544,6 +544,23 @@ window.SiloGame.Phase1Level = class Phase1Level {
       ctx.fillRect(glassX, glassY + (glassH - grainH), 12, grainH);
       ctx.fillStyle = "#fde047";
       ctx.fillRect(glassX + 2, glassY + (glassH - grainH), 4, grainH);
+
+      // Analog pressure gauge dial on each silo
+      const dialX = s.x + 28;
+      const dialY = topY + 78;
+      ctx.fillStyle = "#0f172a";
+      ctx.beginPath();
+      ctx.arc(dialX, dialY, 11, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = "#64748b";
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      const needleAngle = -Math.PI * 0.75 + s.fillLevel * Math.PI * 1.1 + Math.sin(this.elapsedTime * 2 + s.x) * 0.06;
+      ctx.strokeStyle = this.systemActivated ? "#4ade80" : "#f59e0b";
+      ctx.beginPath();
+      ctx.moveTo(dialX, dialY);
+      ctx.lineTo(dialX + Math.cos(needleAngle) * 8, dialY + Math.sin(needleAngle) * 8);
+      ctx.stroke();
     }
     ctx.textAlign = "left";
   }
@@ -809,6 +826,14 @@ window.SiloGame.Phase1Level = class Phase1Level {
       ctx.fillStyle = "#1e293b";
       for (let gx = plat.x + 6; gx < plat.x + plat.width - 6; gx += 12) {
         ctx.fillRect(gx, plat.y + 6, 6, 5);
+      }
+
+      if (plat.label) {
+        ctx.fillStyle = "#0f172a";
+        ctx.fillRect(plat.x + 16, plat.y + 16, 126, 14);
+        ctx.fillStyle = "#94a3b8";
+        ctx.font = "bold 9px Consolas, monospace";
+        ctx.fillText(plat.label, plat.x + 22, plat.y + 26);
       }
     }
 
