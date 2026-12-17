@@ -188,6 +188,12 @@ window.SiloGame.Player = class Player {
           this.vy = 0;
         }
       }
+
+      // Keep ladder movement strictly within horizontal world bounds
+      if (this.x < world.bounds.left) this.x = world.bounds.left;
+      if (this.x + this.width > world.bounds.right) {
+        this.x = world.bounds.right - this.width;
+      }
     } else {
       this.vy = Math.min(this.vy + this.gravity * dt, this.maxFallSpeed);
       this.y += this.vy * dt;
@@ -220,6 +226,8 @@ window.SiloGame.Player = class Player {
       }
     }
 
+    // Final playable area boundary clamp
+    this.x = Math.max(world.bounds.left, Math.min(this.x, world.bounds.right - this.width));
     if (this.y < world.bounds.top) {
       this.y = world.bounds.top;
       this.vy = 0;

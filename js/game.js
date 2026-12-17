@@ -24,6 +24,12 @@ window.SiloGame.Game = class Game {
       up: false,
       down: false
     };
+    this.touchKeys = {
+      left: false,
+      right: false,
+      up: false,
+      down: false
+    };
 
     this.paused = false;
     this.pyrometerOpen = false;
@@ -69,6 +75,7 @@ window.SiloGame.Game = class Game {
 
   bindKeyboard() {
     window.addEventListener("keydown", (e) => {
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
       const key = e.key.toLowerCase();
 
       if (["arrowup", "arrowdown", "arrowleft", "arrowright", " "].includes(key)) {
@@ -140,8 +147,8 @@ window.SiloGame.Game = class Game {
    * @param {boolean} pressed
    */
   setTouchKey(key, pressed) {
-    if (key in this.keys) {
-      this.keys[key] = Boolean(pressed);
+    if (key in this.touchKeys) {
+      this.touchKeys[key] = Boolean(pressed);
     }
   }
 
@@ -153,6 +160,8 @@ window.SiloGame.Game = class Game {
       this.closePyrometer();
     } else if (!this.paused && !this.completed && this.level.nearPanel) {
       this.openPyrometer();
+    } else if (!this.paused && !this.completed && this.level.nearExit && !this.level.systemActivated) {
+      this.playTone(210, 0.08, "square");
     }
   }
 
@@ -173,6 +182,23 @@ window.SiloGame.Game = class Game {
     this.keys.right = false;
     this.keys.up = false;
     this.keys.down = false;
+    this.touchKeys.left = false;
+    this.touchKeys.right = false;
+    this.touchKeys.up = false;
+    this.touchKeys.down = false;
+  }
+
+  /**
+   * Merges keyboard and touch inputs without conflicting releases.
+   * @returns {{ left: boolean, right: boolean, up: boolean, down: boolean }}
+   */
+  getEffectiveInput() {
+    return {
+      left: this.keys.left || this.touchKeys.left,
+      right: this.keys.right || this.touchKeys.right,
+      up: this.keys.up || this.touchKeys.up,
+      down: this.keys.down || this.touchKeys.down
+    };
   }
 
   openPyrometer() {
@@ -249,7 +275,7 @@ window.SiloGame.Game = class Game {
     if (this.paused || this.completed) return;
 
     if (!this.pyrometerOpen) {
-      this.player.update(dt, this.keys, this.level.world);
+      this.player.update(dt, this.getEffectiveInput(), this.level.world);
     }
 
     const { newlyCompletedObjective, triggerPhaseCompleteModal } =
