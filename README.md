@@ -6,10 +6,12 @@ An interactive 2D industrial side-scrolling training game built with **HTML5 Can
 
 ## Features
 
-- **2D Industrial Silo Environment**: Pixel-crisp HTML5 Canvas rendering (`960×540`) with animated grain silos, overhead steam pipes, moving grain conveyor belt, flickering kiln furnace, sliding airlock doors, dust motes, and footstep dust puffs.
+- **Main Menu & Navigation**: Dedicated Main Menu with **Play**, **Instructions**, **Settings**, and **Credits** modals, plus smooth transitions and **Return to Menu** support from Pause or Completion screens.
+- **2D Industrial Silo Environment**: Pixel-crisp HTML5 Canvas rendering (`960×540`) with animated grain silos, analog pressure gauges, catwalk signage, overhead steam pipes, dynamic chute gate & grain conveyor belt, flickering kiln furnace with thermal gauge bar, sliding airlock doors, dust motes, kiln embers, and footstep dust puffs.
 - **Pyrometer Control Panel (`UNIT P-01`)**: Interactive calibration modal with three kiln control signals (**Red** Ignition, **Yellow** Airflow & Pre-Heat, **Blue** Flame-Sense Reference).
-- **Live Kiln Temperature & Timer HUD**: Real-time simulated kiln temperature (`24°C` ambient up to `850°C` operating temperature), phase timer, suit integrity bar, and dynamic objective tracker.
-- **Synthesized Web Audio SFX**: Zero-asset Web Audio API sound effects with mute toggle (`M` key or HUD button), master volume slider, and `localStorage` persistence.
+- **Live Kiln Temperature & Timer HUD**: Real-time simulated kiln temperature (`24°C` ambient up to `850°C` optimal) with thermal zones (`AMBIENT`, `PRE-HEAT`, `IGNITION`, `OPTIMAL`), phase timer, suit integrity bar, and dynamic objective tracker.
+- **Synthesized Web Audio SFX**: Zero-asset Web Audio API sound effects for clicks, footsteps, ladder climbing, locked doors, filament ignition, and completion fanfares, with mute toggle (`M` key or HUD button), master volume slider, and `localStorage` persistence.
+- **Achievement System**: Tracks 5 operator milestones (*Facility Explorer*, *Signal Master*, *Airlock Cleared*, *Speed Operator*, *Certified Technician*) with live unlock toasts and local persistence.
 - **Settings & Graphics Quality**: In-game Settings modal (`SETTINGS`) with sound toggle, volume control, graphics quality selector (`High`, `Standard`, `Low`), and control reference.
 - **Campaign Progression & Phase Select**: Reusable `ProgressionManager` tracking cleared phases (`0/20 CLEARED` HUD badge), best clear times, and a Phase Selection modal (`PHASES`) keeping Phase 2+ locked until implemented.
 - **Responsive & Mobile-Ready**: Adaptive layout for desktop, tablet, and mobile viewports, complete with on-screen touch controls (`◀`, `▲`, `▼`, `▶`, `INTERACT [E]`) and scrollable modals.
@@ -42,11 +44,12 @@ game1/
 └── js/
     ├── storage.js      # Safe localStorage persistence wrapper
     ├── progression.js  # Campaign progression, phase unlock & completion manager
-    ├── audio.js        # Web Audio API SoundManager with mute, volume & timer cleanup
-    ├── player.js       # Player physics, AABB collision, ladder traversal, sprite rendering
-    ├── phase1.js       # Phase 1 level geometry, kiln/door/particle simulation & rendering
-    ├── ui.js           # Diff-cached HUD updates, objectives, modals, touch & focus handling
-    ├── game.js         # Main Game loop, input binding, settings/pause/completion orchestration
+    ├── achievements.js # Operator achievement tracking & local persistence
+    ├── audio.js        # Web Audio API SoundManager with SFX presets, mute & volume
+    ├── player.js       # Player physics, AABB collision, ladder traversal, animations
+    ├── phase1.js       # Phase 1 level geometry, kiln/silo/chute simulation & rendering
+    ├── ui.js           # Diff-cached HUD updates, menus, modals, toast & touch handling
+    ├── game.js         # Main Game loop, input binding, menu/pause/completion orchestration
     └── main.js         # DOMContentLoaded bootstrap
 ```
 
