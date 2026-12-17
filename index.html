@@ -18,6 +18,7 @@
         <div class="hud-badges">
           <span class="badge badge-level" id="hud-level">LEVEL 1</span>
           <span class="badge badge-phase" id="hud-phase">PHASE 1/20</span>
+          <span class="badge badge-progress" id="hud-progress">0/20 CLEARED</span>
         </div>
       </div>
 
@@ -53,6 +54,7 @@
 
       <div class="hud-actions">
         <button type="button" id="btn-mute" class="hud-btn" aria-pressed="false" title="Toggle Sound (M)">SOUND: ON</button>
+        <button type="button" id="btn-levels" class="hud-btn" title="Phase Selection">PHASES</button>
         <button type="button" id="btn-settings" class="hud-btn" title="Game Settings">SETTINGS</button>
         <button type="button" id="btn-restart" class="hud-btn" title="Restart Phase (R)">RESTART [R]</button>
         <button type="button" id="btn-pause" class="hud-btn hud-btn-accent" title="Pause Game (ESC)">PAUSE [ESC]</button>
@@ -251,7 +253,25 @@
               Phase 2 has been unlocked in your operator log and awaits deployment in the next build.
             </p>
             <div class="modal-btn-group">
+              <button type="button" id="btn-unlocked-levels" class="secondary-btn">PHASE SELECT</button>
               <button type="button" id="btn-unlocked-replay" class="action-btn">REPLAY PHASE 1</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Level / Phase Selection Modal -->
+        <div id="levels-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="levels-title">
+          <div class="modal-panel levels-panel">
+            <div class="panel-header">
+              <div>
+                <h2 id="levels-title">PHASE SELECTION // CAMPAIGN LOG</h2>
+                <p class="panel-subtitle">Select an available training phase. Future sectors unlock as builds deploy.</p>
+              </div>
+              <button type="button" id="btn-close-levels" class="close-btn" aria-label="Close Phase Selection">ESC / CLOSE</button>
+            </div>
+
+            <div id="levels-grid" class="levels-grid">
+              <!-- Populated dynamically by js/ui.js -->
             </div>
           </div>
         </div>
@@ -285,6 +305,7 @@
   </div>
 
   <script defer src="js/storage.js"></script>
+  <script defer src="js/progression.js"></script>
   <script defer src="js/audio.js"></script>
   <script defer src="js/player.js"></script>
   <script defer src="js/phase1.js"></script>

@@ -124,6 +124,11 @@ body {
   border-color: rgba(56, 189, 248, 0.45);
 }
 
+.badge-progress {
+  color: #4ade80;
+  border-color: rgba(34, 197, 94, 0.45);
+}
+
 .hud-metrics {
   display: flex;
   align-items: center;
@@ -563,6 +568,83 @@ kbd {
 
 .settings-panel {
   max-width: 520px;
+}
+
+.levels-panel {
+  max-width: 620px;
+}
+
+.levels-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.level-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 12px;
+  border-radius: 8px;
+  border: 1px solid var(--panel-border);
+  background: #0e131a;
+  color: var(--text-main);
+  text-align: left;
+  cursor: pointer;
+  transition: transform 0.12s ease, border-color 0.15s ease;
+}
+
+.level-card:hover:not(:disabled) {
+  transform: translateY(-1px);
+  border-color: var(--amber);
+}
+
+.level-card.completed {
+  border-color: rgba(34, 197, 94, 0.55);
+}
+
+.level-card:disabled {
+  opacity: 0.58;
+  cursor: not-allowed;
+}
+
+.level-card-head {
+  width: 100%;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  font-family: var(--font-mono);
+  font-size: 0.74rem;
+}
+
+.level-card-status {
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: #1a2230;
+  color: var(--text-muted);
+}
+
+.level-card.completed .level-card-status {
+  background: rgba(34, 197, 94, 0.2);
+  color: #4ade80;
+}
+
+.level-card.playable:not(.completed) .level-card-status {
+  background: rgba(245, 158, 11, 0.18);
+  color: #fbbf24;
+}
+
+.level-card-title {
+  font-size: 0.94rem;
+  font-weight: 700;
+}
+
+.level-card-meta {
+  font-family: var(--font-mono);
+  font-size: 0.74rem;
+  color: var(--text-muted);
 }
 
 .settings-grid {
@@ -1009,6 +1091,10 @@ kbd {
   }
 
   .filament-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .levels-grid {
     grid-template-columns: 1fr;
   }
 

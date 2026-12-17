@@ -9,11 +9,12 @@ window.SiloGame.Game = class Game {
     this.ctx = canvas.getContext("2d");
     this.ctx.imageSmoothingEnabled = false;
 
-    const { Player, Phase1Level, GameUI, SoundManager, Storage } = window.SiloGame;
+    const { Player, Phase1Level, GameUI, SoundManager, Storage, ProgressionManager } = window.SiloGame;
 
     this.storage = Storage;
     const savedState = this.storage ? this.storage.load() : { muted: false, volume: 0.6, graphicsQuality: "high", bestTimeSeconds: null };
-    this.bestTimeSeconds = savedState.bestTimeSeconds ?? null;
+    this.progression = new ProgressionManager(this.storage);
+    this.bestTimeSeconds = this.progression.bestTimeSeconds;
     this.graphicsQuality = savedState.graphicsQuality || "high";
 
     this.level = new Phase1Level();
@@ -35,6 +36,7 @@ window.SiloGame.Game = class Game {
 
     this.paused = false;
     this.settingsOpen = false;
+    this.levelsOpen = false;
     this.pyrometerOpen = false;
     this.completed = false;
     this.lastTimestamp = 0;
@@ -46,6 +48,9 @@ window.SiloGame.Game = class Game {
       onTogglePause: () => this.togglePause(),
       onOpenSettings: () => this.openSettings(),
       onCloseSettings: () => this.closeSettings(),
+      onOpenLevels: () => this.openLevels(),
+      onCloseLevels: () => this.closeLevels(),
+      onSelectPhase: (phaseId) => this.selectPhase(phaseId),
       onVolumeChange: (vol) => this.setVolume(vol),
       onQualityChange: (quality) => this.setGraphicsQuality(quality),
       onRestart: () => this.restart(),
@@ -63,6 +68,7 @@ window.SiloGame.Game = class Game {
       volume: this.sound.volume,
       graphicsQuality: this.graphicsQuality
     });
+    this.ui.syncProgression(this.progression);
     this.ui.updateHUD(this.player, this.level);
   }
 
@@ -104,7 +110,9 @@ window.SiloGame.Game = class Game {
       }
 
       if (key === "escape" && !e.repeat) {
-        if (this.settingsOpen) {
+        if (this.levelsOpen) {
+          this.closeLevels();
+        } else if (this.settingsOpen) {
           this.closeSettings();
         } else if (this.pyrometerOpen) {
           this.closePyrometer();
@@ -248,12 +256,38 @@ window.SiloGame.Game = class Game {
     this.ui.updateHUD(this.player, this.level);
   }
 
+  openLevels() {
+    if (this.pyrometerOpen) return;
+    this.levelsOpen = true;
+    this.paused = true;
+    this.clearMovementKeys();
+    this.ui.hideAllModals();
+    this.ui.syncProgression(this.progression);
+    this.ui.showLevelsModal(true);
+    this.playTone(460, 0.06, "sine");
+  }
+
+  closeLevels() {
+    if (!this.levelsOpen) return;
+    this.levelsOpen = false;
+    this.paused = false;
+    this.ui.showLevelsModal(false);
+    this.playTone(390, 0.06, "triangle");
+  }
+
+  selectPhase(phaseId) {
+    if (phaseId === 1) {
+      this.closeLevels();
+      this.restart();
+    }
+  }
+
   openSettings() {
     if (this.pyrometerOpen) return;
     this.settingsOpen = true;
     this.paused = true;
     this.clearMovementKeys();
-    this.ui.showPauseModal(false);
+    this.ui.hideAllModals();
     this.ui.syncSettings({
       muted: this.sound.muted,
       volume: this.sound.volume,
@@ -285,7 +319,7 @@ window.SiloGame.Game = class Game {
   }
 
   togglePause() {
-    if (this.completed || this.settingsOpen) return;
+    if (this.completed || this.settingsOpen || this.levelsOpen) return;
     if (this.pyrometerOpen) {
       this.closePyrometer();
       return;
@@ -303,6 +337,7 @@ window.SiloGame.Game = class Game {
     this.sound.cancelScheduled();
     this.paused = false;
     this.settingsOpen = false;
+    this.levelsOpen = false;
     this.pyrometerOpen = false;
     this.completed = false;
     this.needsPausedRender = true;
@@ -341,15 +376,9 @@ window.SiloGame.Game = class Game {
       this.clearMovementKeys();
 
       const clearTimeSeconds = Math.round(this.level.elapsedTime);
-      if (this.bestTimeSeconds === null || clearTimeSeconds < this.bestTimeSeconds) {
-        this.bestTimeSeconds = clearTimeSeconds;
-      }
-      const prev = this.storage ? this.storage.load() : { completions: 0 };
-      this.storage?.save({
-        bestTimeSeconds: this.bestTimeSeconds,
-        phase2Unlocked: true,
-        completions: (prev.completions || 0) + 1
-      });
+      const result = this.progression.recordCompletion(1, clearTimeSeconds);
+      this.bestTimeSeconds = result.bestTimeSeconds;
+      this.ui.syncProgression(this.progression);
 
       this.sound.playSequence([
         { freq: 523.25, duration: 0.1, delayMs: 0, type: "triangle" },

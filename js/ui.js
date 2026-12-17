@@ -14,6 +14,7 @@ window.SiloGame.GameUI = class GameUI {
     this.healthText = this.getEl("hud-health-text");
     this.systemStatus = this.getEl("hud-system-status");
     this.scoreText = this.getEl("hud-score");
+    this.progressBadge = this.getEl("hud-progress");
     this.kilnTempText = this.getEl("hud-kiln-temp");
     this.timerText = this.getEl("hud-timer");
     this.objCounter = this.getEl("hud-obj-counter");
@@ -30,6 +31,8 @@ window.SiloGame.GameUI = class GameUI {
 
     this.pauseModal = this.getEl("pause-modal");
     this.settingsModal = this.getEl("settings-modal");
+    this.levelsModal = this.getEl("levels-modal");
+    this.levelsGrid = this.getEl("levels-grid");
     this.completeModal = this.getEl("complete-modal");
     this.unlockedModal = this.getEl("unlocked-modal");
     this.settingSoundBtn = this.getEl("setting-sound");
@@ -105,6 +108,7 @@ window.SiloGame.GameUI = class GameUI {
     };
 
     bindClick("btn-pause", () => this.callbacks.onTogglePause?.());
+    bindClick("btn-levels", () => this.callbacks.onOpenLevels?.());
     bindClick("btn-settings", () => this.callbacks.onOpenSettings?.());
     bindClick("btn-restart", () => this.callbacks.onRestart?.());
     bindClick("btn-mute", () => this.callbacks.onToggleMute?.());
@@ -118,7 +122,9 @@ window.SiloGame.GameUI = class GameUI {
     bindClick("btn-return-floor", () => this.callbacks.onClosePyrometer?.());
     bindClick("btn-continue", () => this.callbacks.onContinueAfterComplete?.());
     bindClick("btn-complete-replay", () => this.callbacks.onRestart?.());
+    bindClick("btn-unlocked-levels", () => this.callbacks.onOpenLevels?.());
     bindClick("btn-unlocked-replay", () => this.callbacks.onRestart?.());
+    bindClick("btn-close-levels", () => this.callbacks.onCloseLevels?.());
     bindClick("btn-touch-interact", () => this.callbacks.onInteract?.());
 
     for (const color of ["red", "yellow", "blue"]) {
@@ -365,6 +371,69 @@ window.SiloGame.GameUI = class GameUI {
     this.toggleModal(this.pyrometerModal, show);
   }
 
+  /**
+   * Updates HUD progression summary badge and renders phase selection cards.
+   * @param {object} progression
+   */
+  syncProgression(progression) {
+    if (!progression) return;
+    if (this.progressBadge) {
+      this.progressBadge.textContent = progression.getProgressSummary();
+    }
+    if (!this.levelsGrid) return;
+
+    this.levelsGrid.innerHTML = "";
+    const phases = progression.getPhaseList();
+
+    for (const phase of phases) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "level-card";
+      if (phase.completed) btn.classList.add("completed");
+      if (phase.playable) btn.classList.add("playable");
+      btn.disabled = !phase.playable;
+
+      const head = document.createElement("div");
+      head.className = "level-card-head";
+
+      const code = document.createElement("span");
+      code.textContent = phase.code;
+
+      const status = document.createElement("span");
+      status.className = "level-card-status";
+      status.textContent = phase.statusLabel;
+
+      head.appendChild(code);
+      head.appendChild(status);
+
+      const title = document.createElement("div");
+      title.className = "level-card-title";
+      title.textContent = phase.title;
+
+      const meta = document.createElement("div");
+      meta.className = "level-card-meta";
+      meta.textContent = phase.playable
+        ? `REWARD: +${phase.points} PTS • CLICK TO DEPLOY`
+        : "REQUIRES NEXT CAMPAIGN BUILD";
+
+      btn.appendChild(head);
+      btn.appendChild(title);
+      btn.appendChild(meta);
+
+      if (phase.playable) {
+        btn.addEventListener("click", () => {
+          this.callbacks.onSelectPhase?.(phase.id);
+        });
+      }
+
+      this.levelsGrid.appendChild(btn);
+    }
+  }
+
+  showLevelsModal(show) {
+    this.toggleModal(this.levelsModal, show);
+  }
+
   showPauseModal(show) {
     this.toggleModal(this.pauseModal, show);
   }
@@ -396,6 +465,7 @@ window.SiloGame.GameUI = class GameUI {
     this.pyrometerModal?.classList.add("hidden");
     this.pauseModal?.classList.add("hidden");
     this.settingsModal?.classList.add("hidden");
+    this.levelsModal?.classList.add("hidden");
     this.completeModal?.classList.add("hidden");
     this.unlockedModal?.classList.add("hidden");
     this.lastFocusedElement = null;

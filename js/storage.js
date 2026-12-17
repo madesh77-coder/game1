@@ -18,6 +18,8 @@ window.SiloGame.Storage = {
       graphicsQuality: "high",
       bestTimeSeconds: null,
       phase2Unlocked: false,
+      completedPhases: [],
+      unlockedPhase: 1,
       completions: 0
     };
 
@@ -49,6 +51,15 @@ window.SiloGame.Storage = {
             ? parsed.bestTimeSeconds
             : null,
         phase2Unlocked: Boolean(parsed.phase2Unlocked),
+        completedPhases: Array.isArray(parsed.completedPhases)
+          ? parsed.completedPhases.filter((n) => Number.isInteger(n) && n >= 1 && n <= 20)
+          : [],
+        unlockedPhase:
+          typeof parsed.unlockedPhase === "number" &&
+          Number.isInteger(parsed.unlockedPhase) &&
+          parsed.unlockedPhase >= 1
+            ? parsed.unlockedPhase
+            : 1,
         completions:
           typeof parsed.completions === "number" &&
           Number.isInteger(parsed.completions) &&
