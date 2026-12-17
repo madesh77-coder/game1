@@ -53,6 +53,7 @@
 
       <div class="hud-actions">
         <button type="button" id="btn-mute" class="hud-btn" aria-pressed="false" title="Toggle Sound (M)">SOUND: ON</button>
+        <button type="button" id="btn-settings" class="hud-btn" title="Game Settings">SETTINGS</button>
         <button type="button" id="btn-restart" class="hud-btn" title="Restart Phase (R)">RESTART [R]</button>
         <button type="button" id="btn-pause" class="hud-btn hud-btn-accent" title="Pause Game (ESC)">PAUSE [ESC]</button>
       </div>
@@ -154,7 +155,55 @@
             <p class="panel-subtitle">Level 1 — Phase 1/20: Silo Introduction</p>
             <div class="modal-btn-group">
               <button type="button" id="btn-resume" class="action-btn">RESUME [ESC]</button>
+              <button type="button" id="btn-pause-settings" class="secondary-btn">SETTINGS</button>
               <button type="button" id="btn-pause-restart" class="secondary-btn">RESTART PHASE [R]</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Settings Modal -->
+        <div id="settings-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="settings-title">
+          <div class="modal-panel settings-panel">
+            <div class="panel-header">
+              <div>
+                <h2 id="settings-title">SYSTEM SETTINGS</h2>
+                <p class="panel-subtitle">Audio, Graphics &amp; Operator Controls</p>
+              </div>
+              <button type="button" id="btn-close-settings" class="close-btn" aria-label="Close Settings">ESC / CLOSE</button>
+            </div>
+
+            <div class="settings-grid">
+              <div class="setting-row">
+                <label for="setting-sound">Sound Effects</label>
+                <button type="button" id="setting-sound" class="hud-btn" aria-pressed="false">SOUND: ON</button>
+              </div>
+
+              <div class="setting-row">
+                <label for="setting-volume">Master Volume (<span id="setting-volume-val">60%</span>)</label>
+                <input type="range" id="setting-volume" min="0" max="100" step="5" value="60" class="setting-slider">
+              </div>
+
+              <div class="setting-row">
+                <label for="setting-quality">Graphics Quality</label>
+                <select id="setting-quality" class="setting-select">
+                  <option value="high">High (Full FX)</option>
+                  <option value="medium">Standard</option>
+                  <option value="low">Low (Performance)</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="settings-controls-box">
+              <h3>CONTROL INSTRUCTIONS</h3>
+              <p>
+                Move with <kbd>A</kbd>/<kbd>D</kbd> or Arrow keys, climb ladders with <kbd>W</kbd>/<kbd>S</kbd>,
+                press <kbd>E</kbd> near the Pyrometer Panel to energize signals <kbd>1</kbd>–<kbd>3</kbd>,
+                then exit through the green airlock door. Press <kbd>M</kbd> to mute or <kbd>R</kbd> to restart.
+              </p>
+            </div>
+
+            <div class="modal-btn-group">
+              <button type="button" id="btn-settings-done" class="action-btn">SAVE &amp; RETURN</button>
             </div>
           </div>
         </div>

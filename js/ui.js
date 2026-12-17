@@ -29,8 +29,13 @@ window.SiloGame.GameUI = class GameUI {
     this.btnReturnFloor = this.getEl("btn-return-floor");
 
     this.pauseModal = this.getEl("pause-modal");
+    this.settingsModal = this.getEl("settings-modal");
     this.completeModal = this.getEl("complete-modal");
     this.unlockedModal = this.getEl("unlocked-modal");
+    this.settingSoundBtn = this.getEl("setting-sound");
+    this.settingVolumeInput = this.getEl("setting-volume");
+    this.settingVolumeVal = this.getEl("setting-volume-val");
+    this.settingQualitySelect = this.getEl("setting-quality");
     this.completeTimeText = this.getEl("complete-time");
     this.completeBestTimeText = this.getEl("complete-best-time");
 
@@ -100,10 +105,15 @@ window.SiloGame.GameUI = class GameUI {
     };
 
     bindClick("btn-pause", () => this.callbacks.onTogglePause?.());
+    bindClick("btn-settings", () => this.callbacks.onOpenSettings?.());
     bindClick("btn-restart", () => this.callbacks.onRestart?.());
     bindClick("btn-mute", () => this.callbacks.onToggleMute?.());
     bindClick("btn-resume", () => this.callbacks.onTogglePause?.());
+    bindClick("btn-pause-settings", () => this.callbacks.onOpenSettings?.());
     bindClick("btn-pause-restart", () => this.callbacks.onRestart?.());
+    bindClick("btn-close-settings", () => this.callbacks.onCloseSettings?.());
+    bindClick("btn-settings-done", () => this.callbacks.onCloseSettings?.());
+    bindClick("setting-sound", () => this.callbacks.onToggleMute?.());
     bindClick("btn-close-pyro", () => this.callbacks.onClosePyrometer?.());
     bindClick("btn-return-floor", () => this.callbacks.onClosePyrometer?.());
     bindClick("btn-continue", () => this.callbacks.onContinueAfterComplete?.());
@@ -118,6 +128,22 @@ window.SiloGame.GameUI = class GameUI {
           this.callbacks.onActivateFilament?.(color);
         });
       }
+    }
+
+    if (this.settingVolumeInput) {
+      this.settingVolumeInput.addEventListener("input", (e) => {
+        const val = Number(e.target.value);
+        if (this.settingVolumeVal) {
+          this.settingVolumeVal.textContent = `${val}%`;
+        }
+        this.callbacks.onVolumeChange?.(val / 100);
+      });
+    }
+
+    if (this.settingQualitySelect) {
+      this.settingQualitySelect.addEventListener("change", (e) => {
+        this.callbacks.onQualityChange?.(e.target.value);
+      });
     }
 
     const touchButtons = document.querySelectorAll("[data-touch-key]");
@@ -145,10 +171,32 @@ window.SiloGame.GameUI = class GameUI {
    * @param {boolean} muted
    */
   syncMuteState(muted) {
-    if (!this.muteButton) return;
-    this.muteButton.textContent = muted ? "SOUND: OFF" : "SOUND: ON";
-    this.muteButton.setAttribute("aria-pressed", String(Boolean(muted)));
-    this.muteButton.classList.toggle("muted", Boolean(muted));
+    const label = muted ? "SOUND: OFF" : "SOUND: ON";
+    for (const btn of [this.muteButton, this.settingSoundBtn]) {
+      if (!btn) continue;
+      btn.textContent = label;
+      btn.setAttribute("aria-pressed", String(Boolean(muted)));
+      btn.classList.toggle("muted", Boolean(muted));
+    }
+  }
+
+  /**
+   * Syncs settings controls with current persisted preferences.
+   * @param {{ muted: boolean, volume: number, graphicsQuality: string }} settings
+   */
+  syncSettings(settings) {
+    if (!settings) return;
+    this.syncMuteState(settings.muted);
+    const pct = Math.round((settings.volume ?? 0.6) * 100);
+    if (this.settingVolumeInput) {
+      this.settingVolumeInput.value = String(pct);
+    }
+    if (this.settingVolumeVal) {
+      this.settingVolumeVal.textContent = `${pct}%`;
+    }
+    if (this.settingQualitySelect && settings.graphicsQuality) {
+      this.settingQualitySelect.value = settings.graphicsQuality;
+    }
   }
 
   /**
@@ -321,6 +369,10 @@ window.SiloGame.GameUI = class GameUI {
     this.toggleModal(this.pauseModal, show);
   }
 
+  showSettingsModal(show) {
+    this.toggleModal(this.settingsModal, show);
+  }
+
   showCompleteModal(show, stats = {}) {
     if (show) {
       if (this.completeTimeText && typeof stats.clearTimeSeconds === "number") {
@@ -343,6 +395,7 @@ window.SiloGame.GameUI = class GameUI {
   hideAllModals() {
     this.pyrometerModal?.classList.add("hidden");
     this.pauseModal?.classList.add("hidden");
+    this.settingsModal?.classList.add("hidden");
     this.completeModal?.classList.add("hidden");
     this.unlockedModal?.classList.add("hidden");
     this.lastFocusedElement = null;

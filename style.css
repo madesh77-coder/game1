@@ -561,6 +561,70 @@ kbd {
   text-align: center;
 }
 
+.settings-panel {
+  max-width: 520px;
+}
+
+.settings-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.setting-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  background: #0e131a;
+  border: 1px solid var(--panel-border);
+  border-radius: 7px;
+  font-size: 0.88rem;
+}
+
+.setting-row label {
+  font-family: var(--font-mono);
+  color: var(--text-main);
+}
+
+.setting-slider {
+  width: 150px;
+  accent-color: var(--amber);
+  cursor: pointer;
+}
+
+.setting-select {
+  font-family: var(--font-mono);
+  font-size: 0.82rem;
+  padding: 6px 10px;
+  border-radius: 5px;
+  border: 1px solid var(--panel-highlight);
+  background: #161d27;
+  color: var(--text-main);
+  cursor: pointer;
+}
+
+.settings-controls-box {
+  background: #0f141b;
+  border: 1px solid #2b3749;
+  border-left: 4px solid var(--blue);
+  border-radius: 6px;
+  padding: 10px 12px;
+  font-size: 0.82rem;
+  line-height: 1.45;
+  color: var(--text-muted);
+}
+
+.settings-controls-box h3 {
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  color: var(--blue);
+  margin-bottom: 4px;
+  letter-spacing: 0.06em;
+}
+
 .complete-panel {
   max-width: 490px;
   text-align: center;

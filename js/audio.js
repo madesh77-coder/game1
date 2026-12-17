@@ -8,10 +8,23 @@ window.SiloGame.SoundManager = class SoundManager {
   /**
    * @param {boolean} [initialMuted=false]
    */
-  constructor(initialMuted = false) {
+  constructor(initialMuted = false, initialVolume = 0.6) {
     this.muted = Boolean(initialMuted);
+    this.volume = typeof initialVolume === "number" && Number.isFinite(initialVolume)
+      ? Math.max(0, Math.min(1, initialVolume))
+      : 0.6;
     this.audioCtx = null;
     this.pendingTimers = new Set();
+  }
+
+  /**
+   * Sets master volume level in [0, 1].
+   * @param {number} volume
+   */
+  setVolume(volume) {
+    if (typeof volume === "number" && Number.isFinite(volume)) {
+      this.volume = Math.max(0, Math.min(1, volume));
+    }
   }
 
   /**
@@ -52,10 +65,12 @@ window.SiloGame.SoundManager = class SoundManager {
    * @param {number} [volume=0.05]
    */
   playTone(freq, duration, type = "sine", volume = 0.05) {
-    if (this.muted) return;
+    if (this.muted || this.volume <= 0) return;
     if (!Number.isFinite(freq) || freq <= 0 || !Number.isFinite(duration) || duration <= 0) {
       return;
     }
+
+    const effectiveGain = Math.max(0.001, volume * this.volume * 1.4);
 
     try {
       const AudioCtx = window.AudioContext || window.webkitAudioContext;
@@ -75,7 +90,7 @@ window.SiloGame.SoundManager = class SoundManager {
       osc.type = type;
       osc.frequency.setValueAtTime(freq, now);
 
-      gain.gain.setValueAtTime(volume, now);
+      gain.gain.setValueAtTime(effectiveGain, now);
       gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
 
       osc.connect(gain);

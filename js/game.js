@@ -12,10 +12,12 @@ window.SiloGame.Game = class Game {
     const { Player, Phase1Level, GameUI, SoundManager, Storage } = window.SiloGame;
 
     this.storage = Storage;
-    const savedState = this.storage ? this.storage.load() : { muted: false, bestTimeSeconds: null };
+    const savedState = this.storage ? this.storage.load() : { muted: false, volume: 0.6, graphicsQuality: "high", bestTimeSeconds: null };
     this.bestTimeSeconds = savedState.bestTimeSeconds ?? null;
+    this.graphicsQuality = savedState.graphicsQuality || "high";
 
     this.level = new Phase1Level();
+    this.level.setGraphicsQuality(this.graphicsQuality);
     this.player = new Player(68, 420);
 
     this.keys = {
@@ -32,15 +34,20 @@ window.SiloGame.Game = class Game {
     };
 
     this.paused = false;
+    this.settingsOpen = false;
     this.pyrometerOpen = false;
     this.completed = false;
     this.lastTimestamp = 0;
     this.rafId = null;
     this.needsPausedRender = false;
-    this.sound = new SoundManager(savedState.muted);
+    this.sound = new SoundManager(savedState.muted, savedState.volume);
 
     this.ui = new GameUI({
       onTogglePause: () => this.togglePause(),
+      onOpenSettings: () => this.openSettings(),
+      onCloseSettings: () => this.closeSettings(),
+      onVolumeChange: (vol) => this.setVolume(vol),
+      onQualityChange: (quality) => this.setGraphicsQuality(quality),
       onRestart: () => this.restart(),
       onToggleMute: () => this.toggleMute(),
       onClosePyrometer: () => this.closePyrometer(),
@@ -51,7 +58,11 @@ window.SiloGame.Game = class Game {
     });
 
     this.bindKeyboard();
-    this.ui.syncMuteState(this.sound.muted);
+    this.ui.syncSettings({
+      muted: this.sound.muted,
+      volume: this.sound.volume,
+      graphicsQuality: this.graphicsQuality
+    });
     this.ui.updateHUD(this.player, this.level);
   }
 
@@ -93,7 +104,9 @@ window.SiloGame.Game = class Game {
       }
 
       if (key === "escape" && !e.repeat) {
-        if (this.pyrometerOpen) {
+        if (this.settingsOpen) {
+          this.closeSettings();
+        } else if (this.pyrometerOpen) {
           this.closePyrometer();
         } else if (!this.completed) {
           this.togglePause();
@@ -235,8 +248,44 @@ window.SiloGame.Game = class Game {
     this.ui.updateHUD(this.player, this.level);
   }
 
+  openSettings() {
+    if (this.pyrometerOpen) return;
+    this.settingsOpen = true;
+    this.paused = true;
+    this.clearMovementKeys();
+    this.ui.showPauseModal(false);
+    this.ui.syncSettings({
+      muted: this.sound.muted,
+      volume: this.sound.volume,
+      graphicsQuality: this.graphicsQuality
+    });
+    this.ui.showSettingsModal(true);
+    this.playTone(460, 0.06, "sine");
+  }
+
+  closeSettings() {
+    if (!this.settingsOpen) return;
+    this.settingsOpen = false;
+    this.paused = false;
+    this.ui.showSettingsModal(false);
+    this.playTone(390, 0.06, "triangle");
+  }
+
+  setVolume(volume) {
+    this.sound.setVolume(volume);
+    this.storage?.save({ volume: this.sound.volume });
+  }
+
+  setGraphicsQuality(quality) {
+    if (["high", "medium", "low"].includes(quality)) {
+      this.graphicsQuality = quality;
+      this.level.setGraphicsQuality(quality);
+      this.storage?.save({ graphicsQuality: quality });
+    }
+  }
+
   togglePause() {
-    if (this.completed) return;
+    if (this.completed || this.settingsOpen) return;
     if (this.pyrometerOpen) {
       this.closePyrometer();
       return;
@@ -253,6 +302,7 @@ window.SiloGame.Game = class Game {
   restart() {
     this.sound.cancelScheduled();
     this.paused = false;
+    this.settingsOpen = false;
     this.pyrometerOpen = false;
     this.completed = false;
     this.needsPausedRender = true;
@@ -260,6 +310,7 @@ window.SiloGame.Game = class Game {
 
     this.player.reset();
     this.level.reset();
+    this.level.setGraphicsQuality(this.graphicsQuality);
     this.ui.hideAllModals();
     this.ui.forceObjectivesRefresh();
     this.ui.updateHUD(this.player, this.level);

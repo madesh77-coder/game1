@@ -150,6 +150,16 @@ window.SiloGame.Phase1Level = class Phase1Level {
   }
 
   /**
+   * Sets graphics quality ("high", "medium", "low") for particle & lighting detail.
+   * @param {"high"|"medium"|"low"} quality
+   */
+  setGraphicsQuality(quality) {
+    if (["high", "medium", "low"].includes(quality)) {
+      this.graphicsQuality = quality;
+    }
+  }
+
+  /**
    * Returns current simulated kiln temperature in degrees Celsius.
    * @returns {number}
    */

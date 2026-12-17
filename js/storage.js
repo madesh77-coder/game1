@@ -14,6 +14,8 @@ window.SiloGame.Storage = {
   load() {
     const defaults = {
       muted: false,
+      volume: 0.6,
+      graphicsQuality: "high",
       bestTimeSeconds: null,
       phase2Unlocked: false,
       completions: 0
@@ -26,8 +28,20 @@ window.SiloGame.Storage = {
       const parsed = JSON.parse(raw);
       if (!parsed || typeof parsed !== "object") return defaults;
 
+      const validQuality = ["high", "medium", "low"].includes(parsed.graphicsQuality)
+        ? parsed.graphicsQuality
+        : "high";
+
       return {
         muted: Boolean(parsed.muted),
+        volume:
+          typeof parsed.volume === "number" &&
+          Number.isFinite(parsed.volume) &&
+          parsed.volume >= 0 &&
+          parsed.volume <= 1
+            ? parsed.volume
+            : 0.6,
+        graphicsQuality: validQuality,
         bestTimeSeconds:
           typeof parsed.bestTimeSeconds === "number" &&
           Number.isFinite(parsed.bestTimeSeconds) &&
