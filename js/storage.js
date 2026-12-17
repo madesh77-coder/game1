@@ -1,0 +1,64 @@
+window.SiloGame = window.SiloGame || {};
+
+/**
+ * Safe localStorage wrapper with input validation and fallback for
+ * restricted environments (e.g., private browsing or disabled storage).
+ */
+window.SiloGame.Storage = {
+  STORAGE_KEY: "silo_chute_pyrometer_v1",
+
+  /**
+   * Reads persisted game state safely.
+   * @returns {{ muted: boolean, bestTimeSeconds: number|null, phase2Unlocked: boolean, completions: number }}
+   */
+  load() {
+    const defaults = {
+      muted: false,
+      bestTimeSeconds: null,
+      phase2Unlocked: false,
+      completions: 0
+    };
+
+    try {
+      const raw = window.localStorage.getItem(this.STORAGE_KEY);
+      if (!raw) return defaults;
+
+      const parsed = JSON.parse(raw);
+      if (!parsed || typeof parsed !== "object") return defaults;
+
+      return {
+        muted: Boolean(parsed.muted),
+        bestTimeSeconds:
+          typeof parsed.bestTimeSeconds === "number" &&
+          Number.isFinite(parsed.bestTimeSeconds) &&
+          parsed.bestTimeSeconds > 0
+            ? parsed.bestTimeSeconds
+            : null,
+        phase2Unlocked: Boolean(parsed.phase2Unlocked),
+        completions:
+          typeof parsed.completions === "number" &&
+          Number.isInteger(parsed.completions) &&
+          parsed.completions >= 0
+            ? parsed.completions
+            : 0
+      };
+    } catch (_) {
+      return defaults;
+    }
+  },
+
+  /**
+   * Persists partial or full game state safely.
+   * @param {Partial<{ muted: boolean, bestTimeSeconds: number|null, phase2Unlocked: boolean, completions: number }>} patch
+   */
+  save(patch) {
+    if (!patch || typeof patch !== "object") return;
+    try {
+      const current = this.load();
+      const next = { ...current, ...patch };
+      window.localStorage.setItem(this.STORAGE_KEY, JSON.stringify(next));
+    } catch (_) {
+      // Ignore storage quota or security errors
+    }
+  }
+};
