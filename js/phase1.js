@@ -54,6 +54,11 @@ window.SiloGame.Phase1Level = class Phase1Level {
     this.footstepPuffs = [];
     this.kilnEmbers = [];
     this.panelSparks = [];
+    this.silos = [
+      { x: 58, w: 126, baseFill: 0.72, fillLevel: 0.72, label: "SILO-01" },
+      { x: 226, w: 136, baseFill: 0.58, fillLevel: 0.58, label: "SILO-02" },
+      { x: 644, w: 118, baseFill: 0.82, fillLevel: 0.82, label: "SILO-03" }
+    ];
     this.backdropGradient = null;
     this.kilnGlowGradient = null;
     this.graphicsQuality = "high";
@@ -79,6 +84,8 @@ window.SiloGame.Phase1Level = class Phase1Level {
     };
     this.systemActivated = false;
     this.kilnTemp = 24;
+    this.chuteFlowRate = 1.0;
+    this.chuteGateOpen = 0.35;
     this.ignitionFlash = 0;
     this.doorOpenProgress = 0;
     this.completionStarted = false;
@@ -209,6 +216,16 @@ window.SiloGame.Phase1Level = class Phase1Level {
       ? 850
       : 24 + this.getActivatedFilamentCount() * 145;
     this.kilnTemp += (targetTemp - this.kilnTemp) * Math.min(1, dt * 3.2);
+
+    const targetGate = this.systemActivated ? 1.0 : (this.filaments.yellow ? 0.75 : 0.35);
+    this.chuteGateOpen += (targetGate - this.chuteGateOpen) * Math.min(1, dt * 3.0);
+    this.chuteFlowRate = 1.0 + this.chuteGateOpen * 1.1;
+
+    for (let i = 0; i < this.silos.length; i++) {
+      const s = this.silos[i];
+      const wave = Math.sin(this.elapsedTime * 0.9 + i * 1.4) * 0.025;
+      s.fillLevel = Math.max(0.2, Math.min(0.95, s.baseFill + wave));
+    }
 
     if (this.ignitionFlash > 0) {
       this.ignitionFlash = Math.max(0, this.ignitionFlash - dt);
@@ -504,13 +521,7 @@ window.SiloGame.Phase1Level = class Phase1Level {
   }
 
   renderSilos(ctx) {
-    const silos = [
-      { x: 58, w: 126, fillLevel: 0.72, label: "SILO-01" },
-      { x: 226, w: 136, fillLevel: 0.58, label: "SILO-02" },
-      { x: 644, w: 118, fillLevel: 0.82, label: "SILO-03" }
-    ];
-
-    for (const s of silos) {
+    for (const s of this.silos) {
       const topY = 58;
       const bodyH = 310;
 
@@ -624,9 +635,14 @@ window.SiloGame.Phase1Level = class Phase1Level {
 
     ctx.fillStyle = "#334155";
     ctx.fillRect(276, 372, 32, 28);
+    // Chute gate status indicator
+    ctx.fillStyle = this.systemActivated ? "#4ade80" : this.filaments.yellow ? "#facc15" : "#f59e0b";
+    ctx.fillRect(280, 375, 24, 4);
+
     ctx.fillStyle = "#eab308";
-    const dropShift = Math.floor(this.elapsedTime * 40) % 10;
-    for (let y = 376 + (dropShift % 6); y < 400; y += 8) {
+    const dropStep = this.chuteGateOpen > 0.6 ? 6 : 8;
+    const dropShift = Math.floor(this.elapsedTime * 40 * this.chuteFlowRate) % 10;
+    for (let y = 380 + (dropShift % dropStep); y < 400; y += dropStep) {
       ctx.fillRect(286, y, 4, 4);
       ctx.fillRect(294, y + 2, 4, 4);
     }
@@ -636,7 +652,7 @@ window.SiloGame.Phase1Level = class Phase1Level {
     ctx.fillStyle = "#475569";
     ctx.fillRect(beltX + 4, beltY + 3, beltW - 8, beltH - 6);
 
-    const beltSpeed = this.systemActivated ? 64 : 36;
+    const beltSpeed = Math.round(36 * this.chuteFlowRate);
     const slatOffset = Math.floor(this.elapsedTime * beltSpeed) % 16;
     ctx.fillStyle = "#0f172a";
     for (let sx = beltX + 10 + slatOffset; sx < beltX + beltW - 10; sx += 16) {
