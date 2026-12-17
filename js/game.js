@@ -57,6 +57,7 @@ window.SiloGame.Game = class Game {
       onOpenInstructions: () => this.openInstructions(),
       onOpenCredits: () => this.openCredits(),
       onBackToMenu: () => this.openMainMenu(),
+      onReturnToMenu: () => this.returnToMenu(),
       onTogglePause: () => this.togglePause(),
       onOpenSettings: () => this.openSettings(),
       onCloseSettings: () => this.closeSettings(),
@@ -287,7 +288,23 @@ window.SiloGame.Game = class Game {
     this.clearMovementKeys();
     this.ui.hideAllModals();
     this.ui.showMainMenuModal(true);
-    this.playTone(440, 0.05, "sine");
+    this.sound.playClick();
+  }
+
+  /**
+   * Resets current phase state cleanly and returns to the Main Menu.
+   */
+  returnToMenu() {
+    this.sound.cancelScheduled();
+    this.completed = false;
+    this.pyrometerOpen = false;
+    this.player.reset();
+    this.level.reset();
+    this.level.setGraphicsQuality(this.graphicsQuality);
+    this.needsPausedRender = true;
+    this.ui.forceObjectivesRefresh();
+    this.ui.updateHUD(this.player, this.level);
+    this.openMainMenu();
   }
 
   startFromMenu() {
@@ -424,6 +441,8 @@ window.SiloGame.Game = class Game {
     this.clearMovementKeys();
     if (this.paused) {
       this.needsPausedRender = true;
+    } else {
+      this.lastTimestamp = performance.now();
     }
     this.ui.showPauseModal(this.paused);
     this.playTone(this.paused ? 320 : 480, 0.06, "square");
